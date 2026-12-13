@@ -1,6 +1,6 @@
-# HeroPet — Mutual Two-Way Windows Desktop Pet (Deku ↔ Bakugo)
+# HeroPet — Mutual Two-Way Windows & macOS Desktop Pet (Deku ↔ Bakugo)
 
-**HeroPet** is a lightweight, frameless Windows desktop pet built with **PyQt6** and **Firebase Realtime Database** for couples or friends.
+**HeroPet** is a lightweight, frameless **Windows & macOS** desktop pet built with **PyQt6** and **Firebase Realtime Database** for couples or friends (one partner can run Windows and the other can run Mac!).
 
 - Pick **I AM DEKU** (Emerald Green) → **Chibi Bakugo** lives on your desktop (listening to `/signals/to_deku` and sending to `/signals/to_bakugo`).
 - Pick **I AM BAKUGO** (Fiery Orange) → **Chibi Deku** lives on your desktop (listening to `/signals/to_bakugo` and sending to `/signals/to_deku`).
@@ -10,20 +10,20 @@
 ## Features
 
 - **Smooth PyQt6 Animation Engine (`pet_window.py`)**
-  - Transparent, frameless, always-on-top window rendering `130x130px` GIFs via `QMovie` with `SmoothTransformation`.
+  - Transparent, frameless, always-on-top window rendering `130x130px` GIFs via `QMovie` with `SmoothTransformation` and HiDPI / Retina support.
   - Procedural micro-animations: gentle sine-wave idle breathing/bobbing, squash-and-stretch spring bounce on click/poke, and `±4px` energetic shake during `angry` and `trolling`.
   - Supports all **9 states** for both characters: `idle`, `happy`, `angry`, `sleepy`, `sad`, `jealous`, `eating`, `gaming`, and `trolling`.
 - **Hover-Only Glassmorphic Menu (`hover_menu.py`)**
-  - Hidden until mouse hover over the pet; displays all 8 active state triggers, **Window Perch Mode** (snaps onto the top edge of the active Windows foreground window), **Hijack Cursor** (3.5s playful cursor nudge), **Drop Stickers** (floating hearts for Deku / explosion sparks for Bakugo), **Send Note** (8s floating comic speech bubble), and **Swap Role**.
+  - Hidden until mouse hover over the pet; displays all 8 active state triggers, **Window Perch Mode** (snaps onto the top edge of the active foreground window on both Windows and macOS), **Hijack Cursor** (3.5s playful cursor nudge), **Drop Stickers** (floating hearts for Deku / explosion sparks for Bakugo), **Send Note** (8s floating comic speech bubble), and **Swap Role**.
 - **Two-Way Realtime Sync & Auto-Sleepy (`firebase_sync.py` & `config_manager.py`)**
   - First-launch dark-mode **"WHO ARE YOU?"** modal saves your role and Firebase Realtime Database URL to local `config.json` (git-ignored).
-  - Monitors Windows input inactivity via `GetLastInputInfo`; after **15 minutes** idle, automatically sets your partner's pet to `sleepy` and wakes it up when you return.
+  - Monitors system input inactivity natively on **Windows** (`GetLastInputInfo`) and **macOS** (`CoreGraphics` / `ioreg`); after **15 minutes** idle, automatically sets your partner's pet to `sleepy` and wakes it up when you return.
   - Works immediately in **Local Preview Mode** if you leave the Firebase URL blank (or hold `Shift` while clicking any trigger to preview locally even when connected).
 - **Built-in Sprite Sheet Slicer & Cleaner (`tools/sprite_processor.py`)**
   - Converts static PNGs, sprite sheets, or raw GIFs into crisp `130x130px` transparent looping GIFs (`disposal=2`, solid/checkerboard background removal, anti-aliased edge de-fringing).
   - Auto-generates cute placeholder animated GIFs for all 9 states on first launch if `assets/` is empty.
-- **System Tray Icon (`main.py`)**
-  - Right-click the HeroPet tray icon for **Reset Position**, **Swap Role**, **Firebase Settings...**, and **Quit**.
+- **System Tray / macOS Menu Bar Icon (`main.py`)**
+  - Click/right-click the HeroPet tray/menu bar icon for **Reset Position**, **Swap Role**, **Firebase Settings...**, and **Quit**.
 
 ---
 
@@ -32,8 +32,8 @@
 ```text
 Boyfriend_App/
 ├── main.py                  # App entry point, wiring, and QSystemTrayIcon
-├── config_manager.py        # config.json persistence & "WHO ARE YOU?" modal
-├── firebase_sync.py         # Firebase REST/SSE two-way sync & Windows idle monitor
+├── config_manager.py        # config.json persistence, OS helpers & "WHO ARE YOU?" modal
+├── firebase_sync.py         # Firebase REST/SSE two-way sync & Windows/macOS idle monitor
 ├── pet_window.py            # Frameless QMovie renderer, procedural FX & Window Perch Mode
 ├── hover_menu.py            # Hover-only dark glassmorphic popup card
 ├── effects.py               # Floating stickers, 8s comic speech bubble & 3.5s cursor hijack
@@ -49,16 +49,16 @@ Boyfriend_App/
 
 ---
 
-## 1. Installation (Windows)
+## 1. Installation
 
 ### Prerequisites
 - **Python 3.10+** (3.11 or 3.12 recommended)
-- Git
+- Git (or download the ZIP directly from GitHub: **Code → Download ZIP**)
 
-### Step-by-Step Setup
+### Windows (PowerShell)
 
 ```powershell
-# 1. Clone the repository
+# 1. Clone the repository (or extract the downloaded ZIP)
 git clone https://github.com/ACHOR817/Boyfriend_App.git
 cd Boyfriend_App
 
@@ -74,10 +74,36 @@ pip install -r requirements.txt
 python main.py
 ```
 
-On first launch:
+### macOS (Terminal)
+
+```bash
+# 1. Clone the repository (or extract the downloaded ZIP)
+git clone https://github.com/ACHOR817/Boyfriend_App.git
+cd Boyfriend_App
+
+# 2. Create and activate a virtual environment
+python3 -m venv venv
+source venv/bin/activate
+
+# 3. Install dependencies
+pip install --upgrade pip
+pip install -r requirements.txt
+
+# Optional (recommended on macOS for instant Window Perch Mode without Accessibility prompt):
+pip install pyobjc-framework-Quartz
+
+# 4. Run HeroPet!
+python3 main.py
+```
+
+> **macOS Notes:**
+> - **Window Perch Mode:** Works out of the box via AppleScript (macOS may prompt for Accessibility permission for Terminal/HeroPet under *System Settings → Privacy & Security → Accessibility*). Installing `pyobjc-framework-Quartz` enables fast native window tracking with no Accessibility prompt.
+> - **Menu Bar Icon:** Look for the HeroPet (`D`/`B`) badge in your top macOS menu bar for **Reset Position**, **Swap Role**, **Firebase Settings...**, and **Quit**.
+
+### First-Launch Setup (Windows & macOS)
 1. If `assets/deku/` or `assets/bakugo/` is missing any GIFs, HeroPet automatically generates placeholder animated GIFs for all 9 states.
 2. The dark-mode **"WHO ARE YOU?"** modal appears. Pick **I AM DEKU** or **I AM BAKUGO** and enter your Firebase Realtime Database URL (or leave blank to try **Local Preview Mode** right away).
-3. Your personal settings are saved to `config.json` (which is excluded from Git by `.gitignore`).
+3. Your personal settings are saved to `config.json` (excluded from Git by `.gitignore`).
 
 ### Optional: Firebase Realtime Database Setup
 
@@ -116,9 +142,9 @@ Drop your own transparent `.gif` animations into `assets/deku/` and `assets/baku
 
 ### Using the Built-in Sprite Processor (`tools/sprite_processor.py`)
 
-Got a raw sprite sheet PNG, static art with a white/checkerboard background, or a messy GIF that smears between frames? Clean and resize it to a crisp `130x130px` looping transparent GIF (`disposal=2`) in one command:
+Clean and resize static PNGs, sprite sheets, or raw GIFs into crisp `130x130px` looping transparent GIFs (`disposal=2`):
 
-```powershell
+```bash
 # Slice a 4-column horizontal sprite sheet PNG at 8 FPS
 python tools/sprite_processor.py raw_sprites/deku_happy.png -o assets/deku/happy.gif --cols 4 --rows 1 --fps 8
 
@@ -132,7 +158,7 @@ python tools/sprite_processor.py raw_sprites/deku_idle.png -o assets/deku/idle.g
 python tools/sprite_processor.py --generate-placeholders --force
 ```
 
-> **Tip:** Put raw source sprite sheets in a `raw_sprites/` folder—it is already ignored by `.gitignore` so only your clean, lightweight `assets/**/*.gif` files get committed to GitHub.
+> **Tip:** Put raw source sprite sheets in a `raw_sprites/` folder—it is ignored by `.gitignore` so only clean `assets/**/*.gif` files get committed to GitHub.
 
 ---
 
@@ -140,7 +166,7 @@ python tools/sprite_processor.py --generate-placeholders --force
 
 Keep `main` always playable by branching whenever you add or tweak custom sprites:
 
-```powershell
+```bash
 # 1. Start from an up-to-date main branch
 git checkout main
 git pull origin main
@@ -165,20 +191,25 @@ git push -u origin anim/bakugo-custom-sprites
 
 ---
 
-## 4. Packaging `HeroPet.exe` with PyInstaller
+## 4. Packaging Standalone Apps with PyInstaller
 
-Install PyInstaller inside your virtual environment and bundle `HeroPet.exe` with all `assets/` included:
-
+### Windows (`HeroPet.exe`)
 ```powershell
 pip install pyinstaller
 
 pyinstaller --noconfirm --onefile --windowed --name HeroPet --add-data "assets;assets" main.py
 ```
+Output: `dist\HeroPet.exe`
 
-The standalone executable will be created at:
+### macOS (`HeroPet.app`)
+*(Note the `:` path separator instead of `;` on macOS!)*
+```bash
+pip install pyinstaller
 
-```text
-dist\HeroPet.exe
+pyinstaller --noconfirm --windowed --name HeroPet --add-data "assets:assets" main.py
 ```
+Output: `dist/HeroPet.app`
 
-> **Custom Asset Overrides Without Rebuilding:** `HeroPet.exe` bundles `assets/` inside the executable, **and** also checks for an external `assets/` folder placed next to `HeroPet.exe`. Your partner can drop updated `.gif` files into `assets/deku/` or `assets/bakugo/` right next to `HeroPet.exe` without needing to recompile! `config.json` is also saved beside `HeroPet.exe`.
+> **Custom Asset Overrides Without Rebuilding:**
+> - **Windows:** Drop updated `.gif` files into `assets/deku/` or `assets/bakugo/` next to `HeroPet.exe` (`config.json` is also saved beside `HeroPet.exe`).
+> - **macOS:** Drop updated `.gif` files into `~/Library/Application Support/HeroPet/assets/` (`config.json` is saved in `~/Library/Application Support/HeroPet/config.json`).

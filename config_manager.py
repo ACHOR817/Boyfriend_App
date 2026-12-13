@@ -11,6 +11,12 @@ from typing import Any, Dict, Optional
 VALID_ROLES = ("deku", "bakugo")
 DEFAULT_IDLE_TIMEOUT_MINUTES = 15
 
+IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+
+UI_FONT_FAMILY = "Helvetica Neue" if IS_MACOS else "Segoe UI"
+EMOJI_FONT_FAMILY = "Apple Color Emoji" if IS_MACOS else "Segoe UI Emoji"
+
 ROLE_THEMES: Dict[str, Dict[str, str]] = {
     "deku": {
         "name": "Deku",
@@ -34,8 +40,17 @@ ROLE_THEMES: Dict[str, Dict[str, str]] = {
 
 
 def get_app_dir() -> Path:
-    """Return writable application directory (beside HeroPet.exe when frozen, else repo root)."""
+    """Return writable data directory for config.json and user asset overrides.
+
+    - Dev/source runs (Windows & macOS): repository root folder.
+    - Frozen Windows (.exe): directory beside HeroPet.exe.
+    - Frozen macOS (.app): ~/Library/Application Support/HeroPet (writable even in /Applications).
+    """
     if getattr(sys, "frozen", False):
+        if IS_MACOS:
+            app_support = Path.home() / "Library" / "Application Support" / "HeroPet"
+            app_support.mkdir(parents=True, exist_ok=True)
+            return app_support
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
 
@@ -48,7 +63,7 @@ def get_bundle_dir() -> Path:
 
 
 def get_assets_dir() -> Path:
-    """Return the active assets directory, preferring external overrides beside the executable."""
+    """Return the active assets directory, preferring external overrides over bundled assets."""
     external_assets = get_app_dir() / "assets"
     bundled_assets = get_bundle_dir() / "assets"
     if external_assets.exists() and any(external_assets.rglob("*.gif")):
@@ -59,7 +74,7 @@ def get_assets_dir() -> Path:
 
 
 def get_sprite_path(character: str, state: str) -> Path:
-    """Resolve sprite path, allowing user custom GIF overrides beside HeroPet.exe."""
+    """Resolve sprite path, allowing custom GIF overrides outside the executable/app bundle."""
     rel = Path("assets") / character / f"{state}.gif"
     external = get_app_dir() / rel
     if external.exists() and external.stat().st_size > 0:
@@ -197,6 +212,19 @@ try:
         QWidget,
     )
 
+    def get_overlay_window_flags(click_through: bool = False) -> Qt.WindowType:
+        """Return cross-platform frameless always-on-top flags for Windows & macOS.
+
+        On Windows, Qt.WindowType.Tool keeps the pet out of Alt-Tab and the taskbar.
+        On macOS, omitting Tool avoids NSPanel auto-hiding when other apps take focus.
+        """
+        flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+        if not IS_MACOS:
+            flags |= Qt.WindowType.Tool
+        if click_through:
+            flags |= Qt.WindowType.WindowTransparentForInput
+        return flags
+
     class RoleCard(QFrame):
         """Selectable hero card for Deku (Emerald Green) or Bakugo (Fiery Orange)."""
 
@@ -216,19 +244,19 @@ try:
 
             badge = QLabel(self.theme["emoji"])
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            badge.setFont(QFont("Segoe UI Emoji", 28))
+            badge.setFont(QFont(EMOJI_FONT_FAMILY, 28))
             badge.setStyleSheet("background: transparent; border: none;")
 
             title = QLabel(f"I AM {self.theme['name'].upper()}")
             title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
+            title.setFont(QFont(UI_FONT_FAMILY, 13, QFont.Weight.Bold))
             title.setStyleSheet(f"color: {self.theme['border']}; background: transparent; border: none;")
 
             partner = "Bakugo" if role == "deku" else "Deku"
             subtitle = QLabel(f"Displays Chibi {partner}\non your desktop")
             subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
             subtitle.setWordWrap(True)
-            subtitle.setFont(QFont("Segoe UI", 9))
+            subtitle.setFont(QFont(UI_FONT_FAMILY, 9))
             subtitle.setStyleSheet("color: #CBD5E1; background: transparent; border: none;")
 
             layout.addWidget(badge)
@@ -296,7 +324,7 @@ try:
             super().__init__(parent)
             self.setWindowTitle("HeroPet · First-Time Setup")
             self.setModal(True)
-            self.setFixedSize(500, 435)
+            self.setFixedSize(500, 440)
             self.setWindowFlags(
                 Qt.WindowType.Dialog
                 | Qt.WindowType.WindowTitleHint
@@ -338,12 +366,12 @@ try:
             # Heading
             heading = QLabel("WHO ARE YOU?")
             heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            heading.setFont(QFont("Segoe UI", 20, QFont.Weight.ExtraBold))
+            heading.setFont(QFont(UI_FONT_FAMILY, 20, QFont.Weight.ExtraBold))
             heading.setStyleSheet("color: #F8FAFC; letter-spacing: 2px;")
 
             sub = QLabel("Pick your hero identity to sync two-way desktop pets with your partner.")
             sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            sub.setFont(QFont("Segoe UI", 9.5))
+            sub.setFont(QFont(UI_FONT_FAMILY, 9.5))
             sub.setStyleSheet("color: #94A3B8;")
 
             root.addWidget(heading)
@@ -363,13 +391,13 @@ try:
             # Live channel hint
             self.channel_hint = QLabel()
             self.channel_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.channel_hint.setFont(QFont("Segoe UI", 8.5))
+            self.channel_hint.setFont(QFont(UI_FONT_FAMILY, 8.5))
             self.channel_hint.setStyleSheet("color: #64748B;")
             root.addWidget(self.channel_hint)
 
             # Firebase URL input
             url_label = QLabel("Firebase Realtime Database URL")
-            url_label.setFont(QFont("Segoe UI", 9.5, QFont.Weight.DemiBold))
+            url_label.setFont(QFont(UI_FONT_FAMILY, 9.5, QFont.Weight.DemiBold))
             url_label.setStyleSheet("color: #E2E8F0;")
             root.addWidget(url_label)
 
@@ -380,7 +408,7 @@ try:
             root.addWidget(self.url_input)
 
             self.error_label = QLabel("")
-            self.error_label.setFont(QFont("Segoe UI", 8.5))
+            self.error_label.setFont(QFont(UI_FONT_FAMILY, 8.5))
             self.error_label.setStyleSheet("color: #FB7185;")
             self.error_label.setFixedHeight(16)
             root.addWidget(self.error_label)
@@ -389,7 +417,7 @@ try:
             self.launch_btn = QPushButton("Launch HeroPet")
             self.launch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             self.launch_btn.setFixedHeight(42)
-            self.launch_btn.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
+            self.launch_btn.setFont(QFont(UI_FONT_FAMILY, 11, QFont.Weight.Bold))
             self.launch_btn.clicked.connect(self._on_confirm)
             root.addWidget(self.launch_btn)
 
@@ -438,5 +466,6 @@ try:
             self.accept()
 
 except ImportError:  # Allows importing ConfigManager / AppConfig without PyQt6 installed
+    get_overlay_window_flags = None  # type: ignore[assignment]
     RoleCard = None  # type: ignore[assignment,misc]
     RoleSetupDialog = None  # type: ignore[assignment,misc]

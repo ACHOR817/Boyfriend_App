@@ -24,16 +24,45 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import QWidget
 
+from config_manager import UI_FONT_FAMILY, get_overlay_window_flags
+
 if TYPE_CHECKING:
     from pet_window import PetWindow
 
 
+class _CGPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+_MACOS_CG_CURSOR: object = None
+_MACOS_CG_CURSOR_CHECKED: bool = False
+
+
 def _set_cursor_pos(x: int, y: int) -> None:
-    """Move the mouse cursor safely (prefers Win32 SetCursorPos on Windows)."""
+    """Move the mouse cursor safely on Windows (SetCursorPos) and macOS (CoreGraphics/Qt)."""
+    global _MACOS_CG_CURSOR, _MACOS_CG_CURSOR_CHECKED
     if sys.platform == "win32":
         try:
             ctypes.windll.user32.SetCursorPos(int(x), int(y))
             return
+        except Exception:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            if not _MACOS_CG_CURSOR_CHECKED:
+                _MACOS_CG_CURSOR_CHECKED = True
+                cg = ctypes.CDLL(
+                    "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+                )
+                cg.CGWarpMouseCursorPosition.argtypes = [_CGPoint]
+                cg.CGWarpMouseCursorPosition.restype = ctypes.c_int32
+                cg.CGAssociateMouseAndMouseCursorPosition.argtypes = [ctypes.c_uint32]
+                cg.CGAssociateMouseAndMouseCursorPosition.restype = ctypes.c_int32
+                _MACOS_CG_CURSOR = cg
+            if _MACOS_CG_CURSOR is not None:
+                _MACOS_CG_CURSOR.CGWarpMouseCursorPosition(_CGPoint(float(x), float(y)))  # type: ignore[attr-defined]
+                _MACOS_CG_CURSOR.CGAssociateMouseAndMouseCursorPosition(1)  # type: ignore[attr-defined]
+                return
         except Exception:
             pass
     QCursor.setPos(int(x), int(y))
@@ -59,12 +88,7 @@ class FloatingSticker(QWidget):
         self._kind = kind
         self._start = time.perf_counter()
 
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowTransparentForInput
-        )
+        self.setWindowFlags(get_overlay_window_flags(click_through=True))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
@@ -237,18 +261,13 @@ class SpeechBubble(QWidget):
         self._duration: float = 8.0
         self._tail_height: int = 13
 
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowTransparentForInput
-        )
+        self.setWindowFlags(get_overlay_window_flags(click_through=True))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
-        self._header_font = QFont("Segoe UI", 8, QFont.Weight.ExtraBold)
-        self._body_font = QFont("Segoe UI", 10, QFont.Weight.DemiBold)
+        self._header_font = QFont(UI_FONT_FAMILY, 8, QFont.Weight.ExtraBold)
+        self._body_font = QFont(UI_FONT_FAMILY, 10, QFont.Weight.DemiBold)
 
         self._anim_timer = QTimer(self)
         self._anim_timer.setInterval(20)

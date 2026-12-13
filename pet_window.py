@@ -1,20 +1,27 @@
-"""Frameless always-on-top PyQt6 desktop pet window with procedural micro-animations."""
+"""Frameless always-on-top PyQt6 desktop pet window with procedural micro-animations (Windows & macOS)."""
 
 from __future__ import annotations
 
 import ctypes
 import math
+import os
+import subprocess
 import sys
+import threading
 import time
-from ctypes import wintypes
 from pathlib import Path
 from typing import Optional, Set, Tuple
+
+if sys.platform == "win32":
+    from ctypes import wintypes
+else:
+    wintypes = None  # type: ignore[assignment]
 
 from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QApplication, QMouseEvent, QMovie, QPainter, QPixmap
 from PyQt6.QtWidgets import QWidget
 
-from config_manager import get_sprite_path
+from config_manager import IS_MACOS, get_overlay_window_flags, get_sprite_path
 
 SPRITE_DIM = 130
 CANVAS_PADDING = 16
@@ -35,7 +42,7 @@ ALL_STATES: Tuple[str, ...] = (
 SHAKE_STATES: Set[str] = {"angry", "trolling"}
 
 # ---------------------------------------------------------------------------
-# Windows Foreground Window Rect Helper (for Window Perch Mode)
+# Cross-Platform Foreground Window Rect Helpers (Windows + macOS Perch Mode)
 # ---------------------------------------------------------------------------
 
 _IGNORED_WIN_CLASSES = {
@@ -47,16 +54,34 @@ _IGNORED_WIN_CLASSES = {
     "NotifyIconOverflowWindow",
 }
 
+_IGNORED_MAC_APPS = {
+    "HeroPet",
+    "Python",
+    "python",
+    "python3",
+    "Dock",
+    "Window Server",
+    "Control Center",
+    "Notification Center",
+    "Spotlight",
+}
 
-def get_foreground_window_rect(ignore_hwnds: Set[int]) -> Optional[Tuple[int, int, int, int]]:
-    """Return (left, top, right, bottom) of the active Windows foreground window.
+_MAC_APPLESCRIPT_BOUNDS = (
+    'tell application "System Events"\n'
+    "  set frontApp to first application process whose frontmost is true\n"
+    "  set appName to name of frontApp\n"
+    "  if (count of windows of frontApp) > 0 then\n"
+    "    set wPos to position of front window of frontApp\n"
+    "    set wSize to size of front window of frontApp\n"
+    '    return appName & "|" & (item 1 of wPos) & "," & (item 2 of wPos) & "," & (item 1 of wSize) & "," & (item 2 of wSize)\n'
+    "  end if\n"
+    "end tell"
+)
 
-    Uses DWMWA_EXTENDED_FRAME_BOUNDS when available so the pet perches directly
-    on the visible window top edge without floating over invisible Windows 10/11
-    shadow borders. Returns None on non-Windows or if the foreground window is
-    the desktop/taskbar/HeroPet itself.
-    """
-    if sys.platform != "win32":
+
+def _get_windows_foreground_window_rect(ignore_hwnds: Set[int]) -> Optional[Tuple[int, int, int, int]]:
+    """Return (left, top, right, bottom) of the active Windows foreground window."""
+    if sys.platform != "win32" or wintypes is None:
         return None
     try:
         user32 = ctypes.windll.user32
@@ -100,6 +125,71 @@ def get_foreground_window_rect(ignore_hwnds: Set[int]) -> Optional[Tuple[int, in
         return None
 
 
+def _get_macos_foreground_window_rect() -> Optional[Tuple[int, int, int, int]]:
+    """Return (left, top, right, bottom) of the active macOS frontmost window.
+
+    Uses Quartz CGWindowListCopyWindowInfo when PyObjC Quartz is installed, and
+    falls back cleanly to AppleScript (System Events) with zero extra packages.
+    """
+    if sys.platform != "darwin":
+        return None
+
+    own_pid = os.getpid()
+
+    # Fast native path if pyobjc-framework-Quartz is available
+    try:
+        import Quartz  # type: ignore[import-not-found]
+
+        options = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+        win_list = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
+        for win in win_list:
+            if int(win.get("kCGWindowLayer", -1)) != 0:
+                continue
+            if int(win.get("kCGWindowOwnerPID", -1)) == own_pid:
+                continue
+            owner = str(win.get("kCGWindowOwnerName", ""))
+            if owner in _IGNORED_MAC_APPS:
+                continue
+            bounds = win.get("kCGWindowBounds") or {}
+            x = int(bounds.get("X", 0))
+            y = int(bounds.get("Y", 0))
+            w = int(bounds.get("Width", 0))
+            h = int(bounds.get("Height", 0))
+            if w >= 160 and h >= 80:
+                return (x, y, x + w, y + h)
+    except Exception:
+        pass
+
+    # Zero-dependency fallback via osascript (System Events)
+    try:
+        out = subprocess.check_output(
+            ["osascript", "-e", _MAC_APPLESCRIPT_BOUNDS],
+            text=True,
+            timeout=0.5,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if "|" not in out:
+            return None
+        app_name, coords_str = out.split("|", 1)
+        if app_name.strip() in _IGNORED_MAC_APPS:
+            return None
+        x, y, w, h = [int(float(v.strip())) for v in coords_str.split(",")]
+        if w < 160 or h < 80:
+            return None
+        return (x, y, x + w, y + h)
+    except Exception:
+        return None
+
+
+def get_foreground_window_rect(ignore_hwnds: Set[int]) -> Optional[Tuple[int, int, int, int]]:
+    """Return (left, top, right, bottom) of the active foreground window on Windows or macOS."""
+    if sys.platform == "win32":
+        return _get_windows_foreground_window_rect(ignore_hwnds)
+    if sys.platform == "darwin":
+        return _get_macos_foreground_window_rect()
+    return None
+
+
 class PetWindow(QWidget):
     """Transparent, frameless, always-on-top desktop pet rendered with QMovie + procedural FX."""
 
@@ -120,6 +210,9 @@ class PetWindow(QWidget):
         self._perch_x_ratio: float = 0.72  # Preferred perch position along active window top edge
         self._hijack_active: bool = False
         self._ignore_hwnds: Set[int] = set()
+        self._mac_perch_rect: Optional[Tuple[int, int, int, int]] = None
+        self._mac_perch_stop = threading.Event()
+        self._mac_perch_thread: Optional[threading.Thread] = None
 
         # Drag state
         self._dragging: bool = False
@@ -132,13 +225,9 @@ class PetWindow(QWidget):
         self._poke_time: float = -10.0  # Timestamp of last click/poke bounce
         self._poke_strength: float = 1.0
 
-        # Window setup: frameless, transparent, always on top, hidden from Alt-Tab/taskbar
+        # Window setup: cross-platform frameless, transparent, always on top
         self.setWindowTitle("HeroPet")
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
-        )
+        self.setWindowFlags(get_overlay_window_flags(click_through=False))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setMouseTracking(True)
@@ -250,11 +339,41 @@ class PetWindow(QWidget):
         self._perch_mode = enabled
         if enabled:
             self.register_own_hwnd(self)
+            if IS_MACOS:
+                self._start_mac_perch_poller()
             self._perch_timer.start()
             self._update_perch_position()
         else:
             self._perch_timer.stop()
+            if IS_MACOS:
+                self._stop_mac_perch_poller()
         self.perch_mode_changed.emit(self._perch_mode)
+
+    def _start_mac_perch_poller(self) -> None:
+        self._stop_mac_perch_poller()
+        self._mac_perch_stop.clear()
+        self._mac_perch_thread = threading.Thread(
+            target=self._mac_perch_loop,
+            name="HeroPet-MacPerch",
+            daemon=True,
+        )
+        self._mac_perch_thread.start()
+
+    def _stop_mac_perch_poller(self) -> None:
+        self._mac_perch_stop.set()
+        self._mac_perch_thread = None
+
+    def _mac_perch_loop(self) -> None:
+        while not self._mac_perch_stop.is_set():
+            rect = _get_macos_foreground_window_rect()
+            if rect is not None:
+                self._mac_perch_rect = rect
+            self._mac_perch_stop.wait(timeout=0.28)
+
+    def stop_background_workers(self) -> None:
+        """Cleanly stop any background polling threads on app exit."""
+        self._perch_timer.stop()
+        self._stop_mac_perch_poller()
 
     def reset_position(self) -> None:
         """Disable Perch Mode and move pet to a cozy bottom-right corner on the primary monitor."""
@@ -381,8 +500,11 @@ class PetWindow(QWidget):
         if not self._perch_mode or self._dragging or self._hijack_active:
             return
 
-        self.register_own_hwnd(self)
-        rect = get_foreground_window_rect(self._ignore_hwnds)
+        if IS_MACOS:
+            rect = self._mac_perch_rect
+        else:
+            self.register_own_hwnd(self)
+            rect = get_foreground_window_rect(self._ignore_hwnds)
         if rect is None:
             return
 

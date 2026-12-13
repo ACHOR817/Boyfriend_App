@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""HeroPet — Mutual Two-Way Windows Desktop Pet (Deku <-> Bakugo).
+"""HeroPet — Mutual Two-Way Windows & macOS Desktop Pet (Deku <-> Bakugo).
 
 Entry point that coordinates:
 - Auto-generation of placeholder sprite GIFs if assets/ is missing files
 - First-launch dark-mode "WHO ARE YOU?" role & Firebase setup modal
 - Frameless always-on-top PetWindow with procedural micro-animations
 - Hover-only glassmorphic HoverMenu & harassment EffectsManager
-- Two-way Firebase Realtime Database sync + 15-minute Windows idle auto-sleepy
-- System tray icon (Reset Position, Swap Role, Settings, Quit)
+- Two-way Firebase Realtime Database sync + 15-minute Windows/macOS idle auto-sleepy
+- System tray / menu bar icon (Reset Position, Swap Role, Settings, Quit)
 """
 
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 from typing import Any, Dict, Optional
 
 from PyQt6.QtCore import QPoint, QRectF, Qt
@@ -23,8 +22,10 @@ from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from config_manager import (
     AppConfig,
     ConfigManager,
+    IS_MACOS,
     ROLE_THEMES,
     RoleSetupDialog,
+    UI_FONT_FAMILY,
     get_app_dir,
     get_sprite_path,
 )
@@ -48,7 +49,7 @@ def _ensure_assets_ready() -> None:
 
 
 def _create_tray_icon(role: str) -> QIcon:
-    """Generate a crisp 64x64 HeroPet system tray icon tinted to the active role."""
+    """Generate a crisp 64x64 HeroPet system tray / macOS menu bar icon."""
     theme = ROLE_THEMES.get(role, ROLE_THEMES["deku"])
     pixmap = QPixmap(64, 64)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -63,7 +64,7 @@ def _create_tray_icon(role: str) -> QIcon:
 
     # Hero initial ("D" for Deku, "B" for Bakugo)
     painter.setPen(QColor(theme["border"]))
-    painter.setFont(QFont("Segoe UI", 26, QFont.Weight.ExtraBold))
+    painter.setFont(QFont(UI_FONT_FAMILY, 26, QFont.Weight.ExtraBold))
     letter = "D" if role == "deku" else "B"
     painter.drawText(QRectF(0, 0, 64, 64), Qt.AlignmentFlag.AlignCenter, letter)
     painter.end()
@@ -90,14 +91,15 @@ class HeroPetApp:
         # 3. Effects Manager (Stickers, Comic Speech Bubble, Cursor Hijack)
         self.effects = EffectsManager(self.pet)
 
-        # 4. Firebase Two-Way Sync + 15-Minute Windows Idle Monitor
+        # 4. Firebase Two-Way Sync + 15-Minute System Idle Monitor (Windows & macOS)
         self.firebase = FirebaseSync(self.config)
         self.idle_monitor = WindowsIdleMonitor(
             timeout_minutes=self.config.idle_timeout_minutes,
             poll_interval_ms=10_000,
         )
 
-        # 5. System Tray Icon
+        # 5. System Tray / macOS Menu Bar Icon
+        self._tray_menu: Optional[QMenu] = None
         self.tray = self._setup_tray()
 
         # Register own windows so Perch Mode ignores HeroPet's own UI
@@ -114,32 +116,36 @@ class HeroPetApp:
         self.firebase.start()
         self.idle_monitor.start()
 
-    # -- System Tray Setup ---------------------------------------------------
+    # -- System Tray / macOS Menu Bar Setup ----------------------------------
 
     def _setup_tray(self) -> QSystemTrayIcon:
         tray = QSystemTrayIcon(_create_tray_icon(self.config.role), self.qt_app)
         self._update_tray_tooltip(tray)
 
+        # Keep strong reference on self so macOS menu bar never garbage-collects the QMenu
         tray_menu = QMenu()
-        tray_menu.setStyleSheet(
-            """
-            QMenu {
-                background-color: #0F172A;
-                color: #F8FAFC;
-                border: 1px solid #334155;
-                border-radius: 8px;
-                padding: 4px;
-            }
-            QMenu::item {
-                padding: 6px 18px;
-                border-radius: 5px;
-            }
-            QMenu::item:selected {
-                background-color: #1E293B;
-                color: #38BDF8;
-            }
-            """
-        )
+        self._tray_menu = tray_menu
+
+        if not IS_MACOS:
+            tray_menu.setStyleSheet(
+                """
+                QMenu {
+                    background-color: #0F172A;
+                    color: #F8FAFC;
+                    border: 1px solid #334155;
+                    border-radius: 8px;
+                    padding: 4px;
+                }
+                QMenu::item {
+                    padding: 6px 18px;
+                    border-radius: 5px;
+                }
+                QMenu::item:selected {
+                    background-color: #1E293B;
+                    color: #38BDF8;
+                }
+                """
+            )
 
         reset_action = QAction("Reset Position", tray_menu)
         reset_action.triggered.connect(self.reset_position)
@@ -361,6 +367,7 @@ class HeroPetApp:
     def quit_app(self) -> None:
         self.idle_monitor.stop()
         self.firebase.stop()
+        self.pet.stop_background_workers()
         self.effects.cleanup()
         self.menu.hide()
         self.pet.hide()

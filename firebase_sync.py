@@ -1,9 +1,11 @@
-"""Two-way Firebase Realtime Database sync (REST + SSE) and Windows idle monitor."""
+"""Two-way Firebase Realtime Database sync (REST + SSE) and Windows/macOS idle monitor."""
 
 from __future__ import annotations
 
 import ctypes
 import json
+import re
+import subprocess
 import sys
 import threading
 import time
@@ -18,7 +20,7 @@ except ImportError:  # pragma: no cover - runtime dependency listed in requireme
 from config_manager import AppConfig
 
 # ---------------------------------------------------------------------------
-# Windows Idle Time Helper (GetLastInputInfo)
+# Cross-Platform System Idle Time Helpers (Windows GetLastInputInfo + macOS)
 # ---------------------------------------------------------------------------
 
 
@@ -27,6 +29,10 @@ class _LASTINPUTINFO(ctypes.Structure):
         ("cbSize", ctypes.c_uint),
         ("dwTime", ctypes.c_uint),
     ]
+
+
+_MACOS_CG_LIB: Any = None
+_MACOS_CG_CHECKED: bool = False
 
 
 def get_windows_idle_seconds() -> float:
@@ -49,6 +55,64 @@ def get_windows_idle_seconds() -> float:
         return elapsed_ms / 1000.0
     except Exception:
         return 0.0
+
+
+def get_macos_idle_seconds() -> float:
+    """Return seconds elapsed since the last keyboard/mouse/trackpad input on macOS.
+
+    Uses CoreGraphics ``CGEventSourceSecondsSinceLastEventType`` natively via ctypes,
+    falling back to ``ioreg -c IOHIDSystem`` (HIDIdleTime) if unavailable.
+    """
+    global _MACOS_CG_LIB, _MACOS_CG_CHECKED
+    if sys.platform != "darwin":
+        return 0.0
+
+    # Fast native path: CoreGraphics framework (zero subprocess overhead)
+    try:
+        if not _MACOS_CG_CHECKED:
+            _MACOS_CG_CHECKED = True
+            cg = ctypes.CDLL(
+                "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+            )
+            cg.CGEventSourceSecondsSinceLastEventType.argtypes = [
+                ctypes.c_int32,
+                ctypes.c_uint32,
+            ]
+            cg.CGEventSourceSecondsSinceLastEventType.restype = ctypes.c_double
+            _MACOS_CG_LIB = cg
+
+        if _MACOS_CG_LIB is not None:
+            # kCGEventSourceStateCombinedSessionState = 0, kCGAnyInputEventType = 0xFFFFFFFF
+            secs = float(_MACOS_CG_LIB.CGEventSourceSecondsSinceLastEventType(0, 0xFFFFFFFF))
+            if secs >= 0.0:
+                return secs
+    except Exception:
+        pass
+
+    # Fallback path: ioreg HIDIdleTime (nanoseconds)
+    try:
+        out = subprocess.check_output(
+            ["ioreg", "-c", "IOHIDSystem", "-d", "4"],
+            text=True,
+            timeout=1.5,
+            stderr=subprocess.DEVNULL,
+        )
+        match = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', out)
+        if match:
+            return int(match.group(1)) / 1_000_000_000.0
+    except Exception:
+        pass
+
+    return 0.0
+
+
+def get_system_idle_seconds() -> float:
+    """Return OS user idle duration in seconds on Windows or macOS."""
+    if sys.platform == "win32":
+        return get_windows_idle_seconds()
+    if sys.platform == "darwin":
+        return get_macos_idle_seconds()
+    return 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -285,7 +349,7 @@ class FirebaseSync(QObject):
 
 
 class WindowsIdleMonitor(QObject):
-    """Monitors Windows user inactivity via GetLastInputInfo.
+    """Monitors user inactivity on Windows (GetLastInputInfo) and macOS (CoreGraphics/ioreg).
 
     After ``timeout_minutes`` (default 15 min) of no keyboard/mouse input, emits
     ``idle_triggered`` so the app automatically sets the partner's pet state to ``sleepy``.
@@ -318,7 +382,7 @@ class WindowsIdleMonitor(QObject):
 
     def check_idle(self) -> float:
         """Check current OS idle duration and emit idle/resume transitions."""
-        idle_sec = get_windows_idle_seconds()
+        idle_sec = get_system_idle_seconds()
         if not self._is_idle and idle_sec >= self.timeout_seconds:
             self._is_idle = True
             self.idle_triggered.emit()
@@ -326,3 +390,6 @@ class WindowsIdleMonitor(QObject):
             self._is_idle = False
             self.activity_resumed.emit()
         return idle_sec
+
+
+SystemIdleMonitor = WindowsIdleMonitor
