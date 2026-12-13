@@ -1,0 +1,54 @@
+# HeroPet - Git Ignore Rules
+# --------------------------
+
+# Personal configuration & credentials (NEVER commit config.json!)
+config.json
+*.local.json
+.env
+.env.*
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# PyInstaller / build artifacts
+build/
+dist/
+*.spec
+*.egg-info/
+.eggs/
+
+# Raw sprite workspace & scratch files
+raw_sprites/
+scratch/
+tmp/
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# IDE & OS clutter
+.vscode/
+.idea/
+*.sublime-*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Keep cleaned sprite assets tracked in Git
+!assets/
+!assets/deku/
+!assets/bakugo/
+!assets/**/*.gif
+!assets/**/.gitkeep
