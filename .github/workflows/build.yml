@@ -1,0 +1,125 @@
+name: Build HeroPet (Windows & macOS)
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (HeroPet.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Verify placeholder assets exist
+        run: python tools/sprite_processor.py --generate-placeholders
+
+      - name: Build HeroPet.exe
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name HeroPet `
+            --add-data "assets;assets" `
+            --hidden-import=tools.sprite_processor `
+            main.py
+
+      - name: Upload HeroPet.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeroPet-Windows
+          path: dist/HeroPet.exe
+
+  build-macos:
+    name: Build macOS (HeroPet.app)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install -r requirements.txt pyobjc-framework-Quartz pyinstaller
+
+      - name: Verify placeholder assets exist
+        run: python3 tools/sprite_processor.py --generate-placeholders
+
+      - name: Build HeroPet.app
+        run: |
+          pyinstaller --noconfirm --windowed --name HeroPet \
+            --add-data "assets:assets" \
+            --hidden-import=tools.sprite_processor \
+            --hidden-import=Quartz \
+            main.py
+
+      - name: Package HeroPet.app into zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/HeroPet.app dist/HeroPet-macOS.zip
+
+      - name: Upload HeroPet-macOS.zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeroPet-macOS
+          path: dist/HeroPet-macOS.zip
+
+  publish-release:
+    name: Publish Downloadable Release
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: HeroPet-Windows
+          path: release_files
+
+      - name: Download macOS build
+        uses: actions/download-artifact@v4
+        with:
+          name: HeroPet-macOS
+          path: release_files
+
+      - name: Publish or update latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest"
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+
+          NOTES="Ready-to-run **HeroPet** desktop apps — no Python or Git installation required!
+
+          - **Windows:** Download \`HeroPet.exe\` and double-click it. (If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**.)
+          - **macOS:** Download \`HeroPet-macOS.zip\`, double-click to unzip, then right-click \`HeroPet.app\` → **Open** (first launch only, since it is unsigned)."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_files/HeroPet.exe release_files/HeroPet-macOS.zip --clobber
+            gh release edit "$TAG" --title "HeroPet ($TAG)" --notes "$NOTES"
+          else
+            gh release create "$TAG" release_files/HeroPet.exe release_files/HeroPet-macOS.zip \
+              --title "HeroPet ($TAG)" \
+              --notes "$NOTES"
+          fi
