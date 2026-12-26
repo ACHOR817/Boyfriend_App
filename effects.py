@@ -11,7 +11,6 @@ from typing import List, Optional, TYPE_CHECKING
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal, QObject
 from PyQt6.QtGui import (
-    QApplication,
     QBrush,
     QColor,
     QCursor,
@@ -22,7 +21,7 @@ from PyQt6.QtGui import (
     QPen,
     QPolygonF,
 )
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from config_manager import UI_FONT_FAMILY, get_overlay_window_flags
 

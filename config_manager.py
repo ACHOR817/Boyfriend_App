@@ -371,7 +371,7 @@ try:
 
             sub = QLabel("Pick your hero identity to sync two-way desktop pets with your partner.")
             sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            sub.setFont(QFont(UI_FONT_FAMILY, 9.5))
+            sub.setFont(QFont(UI_FONT_FAMILY, 10))
             sub.setStyleSheet("color: #94A3B8;")
 
             root.addWidget(heading)
@@ -391,13 +391,13 @@ try:
             # Live channel hint
             self.channel_hint = QLabel()
             self.channel_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.channel_hint.setFont(QFont(UI_FONT_FAMILY, 8.5))
+            self.channel_hint.setFont(QFont(UI_FONT_FAMILY, 9))
             self.channel_hint.setStyleSheet("color: #64748B;")
             root.addWidget(self.channel_hint)
 
             # Firebase URL input
             url_label = QLabel("Firebase Realtime Database URL")
-            url_label.setFont(QFont(UI_FONT_FAMILY, 9.5, QFont.Weight.DemiBold))
+            url_label.setFont(QFont(UI_FONT_FAMILY, 10, QFont.Weight.DemiBold))
             url_label.setStyleSheet("color: #E2E8F0;")
             root.addWidget(url_label)
 
@@ -408,7 +408,7 @@ try:
             root.addWidget(self.url_input)
 
             self.error_label = QLabel("")
-            self.error_label.setFont(QFont(UI_FONT_FAMILY, 8.5))
+            self.error_label.setFont(QFont(UI_FONT_FAMILY, 9))
             self.error_label.setStyleSheet("color: #FB7185;")
             self.error_label.setFixedHeight(16)
             root.addWidget(self.error_label)

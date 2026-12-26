@@ -18,8 +18,8 @@ else:
     wintypes = None  # type: ignore[assignment]
 
 from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QApplication, QMouseEvent, QMovie, QPainter, QPixmap
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtGui import QMouseEvent, QMovie, QPainter, QPixmap
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from config_manager import IS_MACOS, get_overlay_window_flags, get_sprite_path
 

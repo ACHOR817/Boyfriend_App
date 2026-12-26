@@ -30,6 +30,12 @@ jobs:
       - name: Verify placeholder assets exist
         run: python tools/sprite_processor.py --generate-placeholders
 
+      - name: PyQt6 Runtime Smoke Test (Windows)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -c "import sys; from PyQt6.QtWidgets import QApplication; import main; from config_manager import AppConfig, RoleSetupDialog; from pet_window import PetWindow; from hover_menu import HoverMenu; from effects import EffectsManager; app = QApplication(sys.argv); dlg = RoleSetupDialog(); pet = PetWindow('bakugo'); menu = HoverMenu(pet, 'deku'); fx = EffectsManager(pet); pet.set_state('angry'); fx.cleanup(); print('WINDOWS PYQT6 SMOKE TEST PASSED')"
+
       - name: Build HeroPet.exe
         run: |
           pyinstaller --noconfirm --onefile --windowed --name HeroPet `
@@ -63,6 +69,12 @@ jobs:
       - name: Verify placeholder assets exist
         run: python3 tools/sprite_processor.py --generate-placeholders
 
+      - name: PyQt6 Runtime Smoke Test (macOS)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python3 -c "import sys; from PyQt6.QtWidgets import QApplication; import main; from config_manager import AppConfig, RoleSetupDialog; from pet_window import PetWindow; from hover_menu import HoverMenu; from effects import EffectsManager; app = QApplication(sys.argv); dlg = RoleSetupDialog(); pet = PetWindow('bakugo'); menu = HoverMenu(pet, 'deku'); fx = EffectsManager(pet); pet.set_state('angry'); fx.cleanup(); print('MACOS PYQT6 SMOKE TEST PASSED')"
+
       - name: Build HeroPet.app
         run: |
           pyinstaller --noconfirm --windowed --name HeroPet \
@@ -70,6 +82,10 @@ jobs:
             --hidden-import=tools.sprite_processor \
             --hidden-import=Quartz \
             main.py
+
+      - name: Ad-hoc sign HeroPet.app bundle for Apple Silicon
+        run: |
+          codesign --force --deep --sign - dist/HeroPet.app
 
       - name: Package HeroPet.app into zip
         run: |
@@ -113,7 +129,7 @@ jobs:
           NOTES="Ready-to-run **HeroPet** desktop apps — no Python or Git installation required!
 
           - **Windows:** Download \`HeroPet.exe\` and double-click it. (If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**.)
-          - **macOS:** Download \`HeroPet-macOS.zip\`, double-click to unzip, then right-click \`HeroPet.app\` → **Open** (first launch only, since it is unsigned)."
+          - **macOS (Apple Silicon M1/M2/M3/M4):** Download \`HeroPet-macOS.zip\`, double-click to unzip, then right-click \`HeroPet.app\` → **Open** (or System Settings → Privacy & Security → **Open Anyway**)."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release_files/HeroPet.exe release_files/HeroPet-macOS.zip --clobber

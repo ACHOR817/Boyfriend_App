@@ -375,28 +375,60 @@ class HeroPetApp:
         self.qt_app.quit()
 
 
-def main() -> int:
-    # Ensure all 18 placeholder GIFs exist on first run if assets/ is empty
-    _ensure_assets_ready()
+def _log_fatal_error(exc: BaseException) -> None:
+    """Persist unexpected startup tracebacks so windowed builds never fail silently."""
+    import traceback
 
+    tb_text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        log_path = get_app_dir() / "heropet_crash.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(tb_text, encoding="utf-8")
+    except Exception:
+        pass
+    try:
+        from PyQt6.QtWidgets import QMessageBox
+
+        if QApplication.instance() is not None:
+            QMessageBox.critical(
+                None,
+                "HeroPet Startup Error",
+                f"HeroPet encountered an error:\n\n{exc}\n\nDetails saved to heropet_crash.log",
+            )
+    except Exception:
+        pass
+
+
+def main() -> int:
     qt_app = QApplication(sys.argv)
     qt_app.setApplicationName("HeroPet")
     qt_app.setQuitOnLastWindowClosed(False)
 
-    config_mgr = ConfigManager()
-    config = config_mgr.load()
+    try:
+        # Ensure all 18 placeholder GIFs exist on first run if assets/ is empty
+        _ensure_assets_ready()
 
-    if config is None:
-        dialog = RoleSetupDialog()
-        if not dialog.exec() or dialog.result_config is None:
-            return 0
-        config = dialog.result_config
-        config_mgr.save(config)
+        config_mgr = ConfigManager()
+        config = config_mgr.load()
 
-    controller = HeroPetApp(qt_app, config_mgr, config)
-    # Keep strong reference for lifetime of the Qt event loop
-    qt_app._heropet_controller = controller  # type: ignore[attr-defined]
-    return qt_app.exec()
+        if config is None:
+            dialog = RoleSetupDialog()
+            dialog.show()
+            dialog.raise_()
+            dialog.activateWindow()
+            if not dialog.exec() or dialog.result_config is None:
+                return 0
+            config = dialog.result_config
+            config_mgr.save(config)
+
+        controller = HeroPetApp(qt_app, config_mgr, config)
+        controller.pet.raise_()
+        # Keep strong reference for lifetime of the Qt event loop
+        qt_app._heropet_controller = controller  # type: ignore[attr-defined]
+        return qt_app.exec()
+    except Exception as exc:
+        _log_fatal_error(exc)
+        return 1
 
 
 if __name__ == "__main__":

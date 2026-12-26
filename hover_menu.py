@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Dict, Optional, Tuple, TYPE_CHECKING
 
 from PyQt6.QtCore import QPoint, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QApplication, QBrush, QColor, QFont, QLinearGradient, QPainter, QPen
+from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import (
+    QApplication,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -91,7 +92,7 @@ class HoverMenu(QWidget):
         self._status_dot.setStyleSheet("background: transparent;")
 
         self._title_lbl = QLabel()
-        self._title_lbl.setFont(QFont(UI_FONT_FAMILY, 8.5, QFont.Weight.Bold))
+        self._title_lbl.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._title_lbl.setStyleSheet("color: #F1F5F9; background: transparent;")
 
         self._swap_btn = QPushButton("⇄ Swap")
@@ -112,7 +113,7 @@ class HoverMenu(QWidget):
             btn = QPushButton(f"{emoji} {label}")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setFixedHeight(27)
-            btn.setFont(QFont(UI_FONT_FAMILY, 8.5, QFont.Weight.DemiBold))
+            btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.DemiBold))
             btn.clicked.connect(lambda _checked=False, s=state_key: self._on_state_clicked(s))
             self._state_buttons[state_key] = btn
             states_grid.addWidget(btn, idx // 4, idx % 4)
@@ -126,27 +127,27 @@ class HoverMenu(QWidget):
         self._perch_btn.setCheckable(True)
         self._perch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._perch_btn.setFixedHeight(28)
-        self._perch_btn.setFont(QFont(UI_FONT_FAMILY, 8.5, QFont.Weight.Bold))
+        self._perch_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._perch_btn.setToolTip("Snap pet onto the top edge of the active window")
         self._perch_btn.toggled.connect(self._on_perch_toggled)
 
         self._hijack_btn = QPushButton("🖱 Hijack Cursor")
         self._hijack_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._hijack_btn.setFixedHeight(28)
-        self._hijack_btn.setFont(QFont(UI_FONT_FAMILY, 8.5, QFont.Weight.Bold))
+        self._hijack_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._hijack_btn.setToolTip("Pet chases and gently nudges mouse cursor for 3.5s")
         self._hijack_btn.clicked.connect(self.hijack_triggered.emit)
 
         self._stickers_btn = QPushButton("✨ Drop Stickers")
         self._stickers_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._stickers_btn.setFixedHeight(28)
-        self._stickers_btn.setFont(QFont(UI_FONT_FAMILY, 8.5, QFont.Weight.Bold))
+        self._stickers_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._stickers_btn.clicked.connect(self.stickers_triggered.emit)
 
         self._note_toggle_btn = QPushButton("💬 Send Note")
         self._note_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._note_toggle_btn.setFixedHeight(28)
-        self._note_toggle_btn.setFont(QFont(UI_FONT_FAMILY, 8.5, QFont.Weight.Bold))
+        self._note_toggle_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._note_toggle_btn.setToolTip("Send a floating comic speech bubble (8s)")
         self._note_toggle_btn.clicked.connect(self._toggle_note_composer)
 
