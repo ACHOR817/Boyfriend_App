@@ -208,19 +208,22 @@ class FirebaseSync(QObject):
         self._last_seen_id = None
         self.start()
 
-    # -- Outgoing Signal API -------------------------------------------------
+    # -- Outgoing Signal & Comic Command API ---------------------------------
 
-    def send_signal(self, payload: Dict[str, Any]) -> None:
-        """Send a JSON signal payload asynchronously to the partner's Firebase channel."""
-        enriched = {
+    def send_signal(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Send a JSON command/signal payload asynchronously to the other PC's channel."""
+        now_ts = time.time()
+        enriched: Dict[str, Any] = {
             **payload,
-            "sender": self._config.role,
-            "ts": time.time(),
-            "id": uuid.uuid4().hex[:12],
+            "sender": payload.get("sender") or self._config.role,
+            "target": payload.get("target") or self._config.partner_character,
+            "timestamp": float(payload.get("timestamp", now_ts)),
+            "ts": now_ts,
+            "id": str(payload.get("id") or uuid.uuid4().hex[:12]),
         }
         if not self.is_configured:
             self.send_completed.emit(False, "Local Preview Mode (no Firebase URL configured)")
-            return
+            return enriched
 
         url = f"{self._config.firebase_url}{self._config.send_path}.json"
 
@@ -229,11 +232,39 @@ class FirebaseSync(QObject):
                 assert requests is not None
                 resp = requests.put(url, json=enriched, timeout=8)
                 resp.raise_for_status()
-                self.send_completed.emit(True, f"Sent {enriched.get('type', 'signal')} to {self._config.partner_character.title()}")
+                label = enriched.get("interaction_id") or enriched.get("type", "signal")
+                self.send_completed.emit(True, f"Sent {label} to {self._config.partner_character.title()}")
             except Exception as exc:
                 self.send_completed.emit(False, f"Firebase send failed: {exc}")
 
         threading.Thread(target=_worker, name="HeroPet-FirebaseSend", daemon=True).start()
+        return enriched
+
+    def send_interaction(
+        self,
+        interaction_id: str,
+        frames: list[str],
+        hold_ms: list[int],
+        sfx_cue: Optional[str] = None,
+        checksum: Optional[str] = None,
+        asset_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a lightweight stepped 2-3 frame comic interaction command to the partner PC."""
+        cmd: Dict[str, Any] = {
+            "type": "interaction",
+            "sender": self._config.role,
+            "target": self._config.partner_character,
+            "interaction_id": interaction_id,
+            "frames": list(frames),
+            "hold_ms": [max(80, int(ms)) for ms in hold_ms],
+            "sfx_cue": sfx_cue,
+            "timestamp": time.time(),
+        }
+        if checksum:
+            cmd["checksum"] = checksum
+        if asset_url:
+            cmd["asset_url"] = asset_url
+        return self.send_signal(cmd)
 
     def send_state(self, state: str) -> None:
         self.send_signal({"type": "state", "state": state})
@@ -329,14 +360,14 @@ class FirebaseSync(QObject):
         if not isinstance(payload, dict):
             return
 
-        sig_id = str(payload.get("id") or payload.get("ts") or "")
+        sig_id = str(payload.get("id") or payload.get("timestamp") or payload.get("ts") or "")
         if sig_id and sig_id == self._last_seen_id:
             return
 
         # On initial snapshot right after startup, skip stale events older than 12s
-        # so yesterday's hijack/note doesn't fire unexpectedly on launch.
+        # so yesterday's interaction/hijack/note doesn't fire unexpectedly on launch.
         if is_initial:
-            ts = payload.get("ts")
+            ts = payload.get("timestamp") if payload.get("timestamp") is not None else payload.get("ts")
             if isinstance(ts, (int, float)) and (time.time() - float(ts)) > 12.0:
                 self._last_seen_id = sig_id
                 # Still apply persistent state mood if it was a mood state!

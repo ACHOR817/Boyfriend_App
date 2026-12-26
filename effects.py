@@ -284,9 +284,9 @@ class SpeechBubble(QWidget):
         if not self._text:
             return
 
-        is_deku = sender_character.lower() == "deku"
-        self._sender_label = "⚡ DEKU SAYS" if is_deku else "💥 BAKUGO SAYS"
-        self._accent = QColor("#10B981") if is_deku else QColor("#F97316")
+        is_partner = sender_character.lower() in ("partner", "deku")
+        self._sender_label = "⚡ PARTNER SAYS" if is_partner else "💥 CONTROLLER SAYS"
+        self._accent = QColor("#10B981") if is_partner else QColor("#F97316")
         self._duration = max(1.5, float(duration))
         self._show_started = time.perf_counter()
 
@@ -425,7 +425,7 @@ class CursorHijackController(QObject):
             self._prev_state = self._pet.state
             self._active = True
             self._pet.set_hijack_active(True)
-            self._pet.set_state("trolling")
+            self._pet.set_state("pout")
             self.hijack_started.emit()
         self._timer.start()
 
@@ -501,8 +501,8 @@ class EffectsManager(QObject):
         origin: Optional[QPoint] = None,
         count: int = 12,
     ) -> None:
-        """Spawn floating hearts (Deku) or explosion sparks (Bakugo) around the pet."""
-        kind = "heart" if character.lower() == "deku" else "explosion"
+        """Spawn floating hearts (partner) or explosion sparks (controller) around the pet."""
+        kind = "heart" if character.lower() in ("partner", "deku") else "explosion"
         center = origin if origin is not None else self._pet.sprite_center_global()
         clamped_count = max(3, min(24, int(count)))
 

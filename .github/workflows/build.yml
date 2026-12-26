@@ -27,20 +27,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Verify placeholder assets exist
-        run: python tools/sprite_processor.py --generate-placeholders
+      - name: Rebuild asset-locked sprite atlas & verify placeholder
+        run: python scripts/build_sprites.py --rebuild-atlas
 
-      - name: PyQt6 Runtime Smoke Test (Windows)
+      - name: PyQt6 & Asset-Locked Pipeline Smoke Test (Windows)
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -c "import sys; from PyQt6.QtWidgets import QApplication; import main; from config_manager import AppConfig, RoleSetupDialog; from pet_window import PetWindow; from hover_menu import HoverMenu; from effects import EffectsManager; app = QApplication(sys.argv); dlg = RoleSetupDialog(); pet = PetWindow('bakugo'); menu = HoverMenu(pet, 'deku'); fx = EffectsManager(pet); pet.set_state('angry'); fx.cleanup(); print('WINDOWS PYQT6 SMOKE TEST PASSED')"
+          python -c "import sys; from PyQt6.QtWidgets import QApplication; import main; from asset_registry import AssetRegistry; from prompt_builder import buildImagePrompt; from config_manager import RoleSetupDialog; from pet_window import PetWindow; from hover_menu import HoverMenu; from effects import EffectsManager; reg = AssetRegistry(strict=False); p = buildImagePrompt('poke_spark', 0, role='partner'); assert 'Nano Banana'.lower() in p.lower(); app = QApplication(sys.argv); dlg = RoleSetupDialog(); pet = PetWindow('partner', registry=reg); menu = HoverMenu(pet, 'controller'); fx = EffectsManager(pet); pet.set_state('tsundere_blush'); pet.play_comic_interaction('poke_spark', hold_ms=[350, 450, 700]); fx.cleanup(); print('WINDOWS PYQT6 SMOKE TEST PASSED')"
 
       - name: Build HeroPet.exe
         run: |
           pyinstaller --noconfirm --onefile --windowed --name HeroPet `
             --add-data "assets;assets" `
-            --hidden-import=tools.sprite_processor `
+            --hidden-import=asset_registry `
+            --hidden-import=prompt_builder `
             main.py
 
       - name: Upload HeroPet.exe artifact
@@ -66,20 +67,21 @@ jobs:
           python3 -m pip install --upgrade pip
           pip install -r requirements.txt pyobjc-framework-Quartz pyinstaller
 
-      - name: Verify placeholder assets exist
-        run: python3 tools/sprite_processor.py --generate-placeholders
+      - name: Rebuild asset-locked sprite atlas & verify placeholder
+        run: python3 scripts/build_sprites.py --rebuild-atlas
 
-      - name: PyQt6 Runtime Smoke Test (macOS)
+      - name: PyQt6 & Asset-Locked Pipeline Smoke Test (macOS)
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python3 -c "import sys; from PyQt6.QtWidgets import QApplication; import main; from config_manager import AppConfig, RoleSetupDialog; from pet_window import PetWindow; from hover_menu import HoverMenu; from effects import EffectsManager; app = QApplication(sys.argv); dlg = RoleSetupDialog(); pet = PetWindow('bakugo'); menu = HoverMenu(pet, 'deku'); fx = EffectsManager(pet); pet.set_state('angry'); fx.cleanup(); print('MACOS PYQT6 SMOKE TEST PASSED')"
+          python3 -c "import sys; from PyQt6.QtWidgets import QApplication; import main; from asset_registry import AssetRegistry; from prompt_builder import buildImagePrompt; from config_manager import RoleSetupDialog; from pet_window import PetWindow; from hover_menu import HoverMenu; from effects import EffectsManager; reg = AssetRegistry(strict=False); p = buildImagePrompt('poke_spark', 0, role='partner'); assert 'Nano Banana'.lower() in p.lower(); app = QApplication(sys.argv); dlg = RoleSetupDialog(); pet = PetWindow('partner', registry=reg); menu = HoverMenu(pet, 'controller'); fx = EffectsManager(pet); pet.set_state('tsundere_blush'); pet.play_comic_interaction('poke_spark', hold_ms=[350, 450, 700]); fx.cleanup(); print('MACOS PYQT6 SMOKE TEST PASSED')"
 
       - name: Build HeroPet.app
         run: |
           pyinstaller --noconfirm --windowed --name HeroPet \
             --add-data "assets:assets" \
-            --hidden-import=tools.sprite_processor \
+            --hidden-import=asset_registry \
+            --hidden-import=prompt_builder \
             --hidden-import=Quartz \
             main.py
 
@@ -126,7 +128,7 @@ jobs:
             TAG="${{ github.ref_name }}"
           fi
 
-          NOTES="Ready-to-run **HeroPet** desktop apps — no Python or Git installation required!
+          NOTES="Ready-to-run **HeroPet** desktop apps (Asset-Locked Reference Art Pipeline) — no Python or Git installation required!
 
           - **Windows:** Download \`HeroPet.exe\` and double-click it. (If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**.)
           - **macOS (Apple Silicon M1/M2/M3/M4):** Download \`HeroPet-macOS.zip\`, double-click to unzip, then right-click \`HeroPet.app\` → **Open** (or System Settings → Privacy & Security → **Open Anyway**)."

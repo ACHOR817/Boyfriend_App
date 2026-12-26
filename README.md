@@ -1,215 +1,144 @@
-# HeroPet — Mutual Two-Way Windows & macOS Desktop Pet (Deku ↔ Bakugo)
+# HeroPet — Asset-Locked Two-Way Desktop Companion (Windows & macOS)
 
-**HeroPet** is a lightweight, frameless **Windows & macOS** desktop pet built with **PyQt6** and **Firebase Realtime Database** for couples or friends (one partner can run Windows and the other can run Mac!).
+**HeroPet** is an always-on-top, frameless **Windows & macOS** desktop companion built with **PyQt6** and **Firebase Realtime Database**, featuring an **asset-locked reference-art pipeline** (zero procedural fallback shapes).
 
-- Pick **I AM DEKU** (Emerald Green) → **Chibi Bakugo** lives on your desktop (listening to `/signals/to_deku` and sending to `/signals/to_bakugo`).
-- Pick **I AM BAKUGO** (Fiery Orange) → **Chibi Deku** lives on your desktop (listening to `/signals/to_bakugo` and sending to `/signals/to_deku`).
-
----
-
-## Features
-
-- **Smooth PyQt6 Animation Engine (`pet_window.py`)**
-  - Transparent, frameless, always-on-top window rendering `130x130px` GIFs via `QMovie` with `SmoothTransformation` and HiDPI / Retina support.
-  - Procedural micro-animations: gentle sine-wave idle breathing/bobbing, squash-and-stretch spring bounce on click/poke, and `±4px` energetic shake during `angry` and `trolling`.
-  - Supports all **9 states** for both characters: `idle`, `happy`, `angry`, `sleepy`, `sad`, `jealous`, `eating`, `gaming`, and `trolling`.
-- **Hover-Only Glassmorphic Menu (`hover_menu.py`)**
-  - Hidden until mouse hover over the pet; displays all 8 active state triggers, **Window Perch Mode** (snaps onto the top edge of the active foreground window on both Windows and macOS), **Hijack Cursor** (3.5s playful cursor nudge), **Drop Stickers** (floating hearts for Deku / explosion sparks for Bakugo), **Send Note** (8s floating comic speech bubble), and **Swap Role**.
-- **Two-Way Realtime Sync & Auto-Sleepy (`firebase_sync.py` & `config_manager.py`)**
-  - First-launch dark-mode **"WHO ARE YOU?"** modal saves your role and Firebase Realtime Database URL to local `config.json` (git-ignored).
-  - Monitors system input inactivity natively on **Windows** (`GetLastInputInfo`) and **macOS** (`CoreGraphics` / `ioreg`); after **15 minutes** idle, automatically sets your partner's pet to `sleepy` and wakes it up when you return.
-  - Works immediately in **Local Preview Mode** if you leave the Firebase URL blank (or hold `Shift` while clicking any trigger to preview locally even when connected).
-- **Built-in Sprite Sheet Slicer & Cleaner (`tools/sprite_processor.py`)**
-  - Converts static PNGs, sprite sheets, or raw GIFs into crisp `130x130px` transparent looping GIFs (`disposal=2`, solid/checkerboard background removal, anti-aliased edge de-fringing).
-  - Auto-generates cute placeholder animated GIFs for all 9 states on first launch if `assets/` is empty.
-- **System Tray / macOS Menu Bar Icon (`main.py`)**
-  - Click/right-click the HeroPet tray/menu bar icon for **Reset Position**, **Swap Role**, **Firebase Settings...**, and **Quit**.
+- **Controller (`controller`)**: Spiky ash-blonde hair in a dark orange-trimmed hoodie (displays `partner` on desktop; listens on `/signals/to_controller`, sends to `/signals/to_partner`).
+- **Partner (`partner`)**: Messy dark green hair with freckles in a teal/cream knit sweater (displays `controller` on desktop; listens on `/signals/to_partner`, sends to `/signals/to_controller`).
 
 ---
 
-## Project Structure
+## 1. Asset-Locked Character & Sprite Registry
 
-```text
-Boyfriend_App/
-├── main.py                  # App entry point, wiring, and QSystemTrayIcon
-├── config_manager.py        # config.json persistence, OS helpers & "WHO ARE YOU?" modal
-├── firebase_sync.py         # Firebase REST/SSE two-way sync & Windows/macOS idle monitor
-├── pet_window.py            # Frameless QMovie renderer, procedural FX & Window Perch Mode
-├── hover_menu.py            # Hover-only dark glassmorphic popup card
-├── effects.py               # Floating stickers, 8s comic speech bubble & 3.5s cursor hijack
-├── tools/
-│   └── sprite_processor.py  # Sprite sheet slicer, background cleaner & placeholder generator
-├── assets/
-│   ├── deku/                # 9 transparent 130x130px GIFs (idle..trolling)
-│   └── bakugo/              # 9 transparent 130x130px GIFs (idle..trolling)
-├── config.example.json      # Safe template (never commit config.json!)
-├── requirements.txt
-└── .gitignore
+All artwork is strictly governed by [`assets/manifest.json`](assets/manifest.json) and indexed with SHA-256 checksums in [`assets/sprite-atlas.json`](assets/sprite-atlas.json):
+
+- **Static Sprite States (6 active + resting `idle`):**
+  `idle`, `happy`, `tsundere_blush`, `sleepy`, `cheering`, `focused`, `pout`
+- **Stepped 2-to-3 Frame Comic Interaction GIFs (discrete holds, NO tweening):**
+  - `poke_spark` (`hold_ms`: `[350, 450, 700]`, `sfx_cue`: `spark_pop`)
+  - `blush_react` (`hold_ms`: `[350, 500, 700]`, `sfx_cue`: `shy_chime`)
+  - `cozy_sync` (`hold_ms`: `[400, 450, 750]`, `sfx_cue`: `warm_bell`)
+  - `cheer_ping` (`hold_ms`: `[350, 450, 700]`, `sfx_cue`: `cheer_chime`)
+- **Deterministic Asset Validator (`asset_registry.py`):**
+  - Checks exact dimensions (`130x130px`), feet baseline anchor alignment (`baseline_anchor_y = 124 ± 6px`), alpha transparency / border cleanliness, GIF89a `disposal=2`, discrete 2–3 frame count, and SHA-256 checksums.
+  - Fails loudly in strict mode (`python scripts/build_sprites.py --validate --strict` or `python main.py --validate-assets`).
+  - At runtime, uses only the single designated placeholder sprite (`assets/placeholders/designated_placeholder.png`) for any missing reference asset — never generating procedural character shapes.
+
+---
+
+## 2. Reference-Anchored Nano Banana Prompt Builder
+
+Generate external reference-locked frames for **Nano Banana** with `prompt_builder.py`:
+
+```python
+from prompt_builder import buildImagePrompt
+
+prompt = buildImagePrompt("poke_spark", 0, role="partner")
+print(prompt)
+```
+
+Or via CLI:
+```bash
+# Single discrete comic frame prompt
+python prompt_builder.py poke_spark 0 --role partner
+
+# Static expression state prompt
+python prompt_builder.py --state tsundere_blush --role controller
+
+# Export all prompts for a character as JSON
+python prompt_builder.py --all --role partner --json
 ```
 
 ---
 
-## 1. Installation
+## 3. Sprite Sheet Slicer & Discrete Comic GIF Builder
 
-### Prerequisites
-- **Python 3.10+** (3.11 or 3.12 recommended)
-- Git (or download the ZIP directly from GitHub: **Code → Download ZIP**)
+Drop approved Nano Banana reference sheets into `assets/references/` and slice/assemble them cleanly with `scripts/build_sprites.py`:
 
-### Windows (PowerShell)
+```bash
+# 1. Slice an approved 3-panel comic reference sheet into discrete frames + GIF (no tweening)
+python scripts/build_sprites.py \
+  --sheet assets/references/partner_poke_spark_grid.png \
+  --role partner --interaction poke_spark \
+  --cols 3 --rows 1 --hold-ms 350,450,700
 
+# 2. Assemble 2 or 3 pre-sliced approved reference PNGs into a discrete comic GIF
+python scripts/build_sprites.py \
+  --frames f1.png f2.png f3.png \
+  --role controller --interaction blush_react \
+  --hold-ms 350,500,700
+
+# 3. Slice a 6-panel static expression grid into individual baseline-aligned PNGs
+python scripts/build_sprites.py \
+  --sheet assets/references/controller_states_grid.png \
+  --role controller --cols 3 --rows 2 \
+  --states-order happy,tsundere_blush,sleepy,cheering,focused,pout
+
+# 4. Rebuild assets/sprite-atlas.json and run strict deterministic validation
+python scripts/build_sprites.py --rebuild-atlas --validate --strict
+```
+
+---
+
+## 4. Cross-PC Command & Interaction Schema
+
+Triggering a comic interaction sends a lightweight JSON payload over Firebase Realtime Database:
+
+```json
+{
+  "type": "interaction",
+  "sender": "controller",
+  "target": "partner",
+  "interaction_id": "poke_spark",
+  "frames": [
+    "assets/partner/frames/poke_spark/frame_01.png",
+    "assets/partner/frames/poke_spark/frame_02.png",
+    "assets/partner/frames/poke_spark/frame_03.png"
+  ],
+  "hold_ms": [350, 450, 700],
+  "sfx_cue": "spark_pop",
+  "checksum": "<sha256>",
+  "timestamp": 1766759285.123
+}
+```
+
+The receiving PC verifies the SHA-256 checksum against local/RAM cache (`.asset_cache/`) so repeat commands play instantaneously with exact per-frame hold durations, then automatically settles back to `idle`.
+
+---
+
+## 5. Running & Packaging (Windows & macOS)
+
+### Pre-Built Downloads (No Python or Git Required)
+Download the latest standalone builds from [GitHub Releases](https://github.com/ACHOR817/Boyfriend_App/releases/tag/latest):
+- **Windows:** `HeroPet.exe`
+- **macOS (Apple Silicon):** `HeroPet-macOS.zip`
+
+### Running from Source
+
+**Windows (PowerShell):**
 ```powershell
-# 1. Clone the repository (or extract the downloaded ZIP)
-git clone https://github.com/ACHOR817/Boyfriend_App.git
-cd Boyfriend_App
-
-# 2. Create and activate a virtual environment
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-
-# 3. Install dependencies
-pip install --upgrade pip
 pip install -r requirements.txt
-
-# 4. Run HeroPet!
 python main.py
 ```
 
-### macOS (Terminal)
-
+**macOS (Terminal):**
 ```bash
-# 1. Clone the repository (or extract the downloaded ZIP)
-git clone https://github.com/ACHOR817/Boyfriend_App.git
-cd Boyfriend_App
-
-# 2. Create and activate a virtual environment
 python3 -m venv venv
 source venv/bin/activate
-
-# 3. Install dependencies
-pip install --upgrade pip
 pip install -r requirements.txt
-
-# Optional (recommended on macOS for instant Window Perch Mode without Accessibility prompt):
-pip install pyobjc-framework-Quartz
-
-# 4. Run HeroPet!
+pip install pyobjc-framework-Quartz  # optional: instant Window Perch Mode
 python3 main.py
 ```
 
-> **macOS Notes:**
-> - **Window Perch Mode:** Works out of the box via AppleScript (macOS may prompt for Accessibility permission for Terminal/HeroPet under *System Settings → Privacy & Security → Accessibility*). Installing `pyobjc-framework-Quartz` enables fast native window tracking with no Accessibility prompt.
-> - **Menu Bar Icon:** Look for the HeroPet (`D`/`B`) badge in your top macOS menu bar for **Reset Position**, **Swap Role**, **Firebase Settings...**, and **Quit**.
+### Packaging with PyInstaller
 
-### First-Launch Setup (Windows & macOS)
-1. If `assets/deku/` or `assets/bakugo/` is missing any GIFs, HeroPet automatically generates placeholder animated GIFs for all 9 states.
-2. The dark-mode **"WHO ARE YOU?"** modal appears. Pick **I AM DEKU** or **I AM BAKUGO** and enter your Firebase Realtime Database URL (or leave blank to try **Local Preview Mode** right away).
-3. Your personal settings are saved to `config.json` (excluded from Git by `.gitignore`).
-
-### Optional: Firebase Realtime Database Setup
-
-1. Create a free project in the [Firebase Console](https://console.firebase.google.com/) and enable **Realtime Database**.
-2. Copy your database URL (e.g., `https://your-project-id-default-rtdb.firebaseio.com`).
-3. For quick two-person testing, set Realtime Database rules for `/signals`:
-   ```json
-   {
-     "rules": {
-       "signals": {
-         ".read": true,
-         ".write": true
-       }
-     }
-   }
-   ```
-4. Paste the URL into the first-launch modal (or copy `config.example.json` to `config.json` and edit `firebase_url`).
-
----
-
-## 2. Adding Custom `.gif` Sprites
-
-Drop your own transparent `.gif` animations into `assets/deku/` and `assets/bakugo/` using these exact filenames:
-
-| State | Deku Path | Bakugo Path |
-| :--- | :--- | :--- |
-| Idle | `assets/deku/idle.gif` | `assets/bakugo/idle.gif` |
-| Happy | `assets/deku/happy.gif` | `assets/bakugo/happy.gif` |
-| Angry | `assets/deku/angry.gif` | `assets/bakugo/angry.gif` |
-| Sleepy | `assets/deku/sleepy.gif` | `assets/bakugo/sleepy.gif` |
-| Sad | `assets/deku/sad.gif` | `assets/bakugo/sad.gif` |
-| Jealous | `assets/deku/jealous.gif` | `assets/bakugo/jealous.gif` |
-| Eating | `assets/deku/eating.gif` | `assets/bakugo/eating.gif` |
-| Gaming | `assets/deku/gaming.gif` | `assets/bakugo/gaming.gif` |
-| Trolling | `assets/deku/trolling.gif` | `assets/bakugo/trolling.gif` |
-
-### Using the Built-in Sprite Processor (`tools/sprite_processor.py`)
-
-Clean and resize static PNGs, sprite sheets, or raw GIFs into crisp `130x130px` looping transparent GIFs (`disposal=2`):
-
-```bash
-# Slice a 4-column horizontal sprite sheet PNG at 8 FPS
-python tools/sprite_processor.py raw_sprites/deku_happy.png -o assets/deku/happy.gif --cols 4 --rows 1 --fps 8
-
-# Clean a raw GIF (removes solid/checkerboard backgrounds + prevents white halos & frame smear)
-python tools/sprite_processor.py raw_sprites/bakugo_angry.gif -o assets/bakugo/angry.gif
-
-# Convert a single static PNG into a gently bobbing 130x130 transparent GIF
-python tools/sprite_processor.py raw_sprites/deku_idle.png -o assets/deku/idle.gif --animate-static
-
-# Regenerate all 18 built-in placeholder GIFs (use --force to overwrite existing files)
-python tools/sprite_processor.py --generate-placeholders --force
-```
-
-> **Tip:** Put raw source sprite sheets in a `raw_sprites/` folder—it is ignored by `.gitignore` so only clean `assets/**/*.gif` files get committed to GitHub.
-
----
-
-## 3. Git Workflow for Testing New Animations Safely
-
-Keep `main` always playable by branching whenever you add or tweak custom sprites:
-
-```bash
-# 1. Start from an up-to-date main branch
-git checkout main
-git pull origin main
-
-# 2. Create a dedicated animation branch
-git checkout -b anim/bakugo-custom-sprites
-
-# 3. Process and drop your new GIFs into assets/bakugo/
-python tools/sprite_processor.py raw_sprites/bakugo_angry_sheet.png -o assets/bakugo/angry.gif --cols 6 --rows 1 --fps 10
-
-# 4. Launch HeroPet locally to inspect transparency, alignment, and procedural shake/bounce
-python main.py
-
-# 5. Verify ONLY cleaned assets are staged (config.json & raw_sprites/ stay ignored!)
-git status
-git add assets/
-git commit -m "Add custom Bakugo angry sprite animation"
-
-# 6. Push your branch and open a Pull Request (or merge locally into main)
-git push -u origin anim/bakugo-custom-sprites
-```
-
----
-
-## 4. Packaging Standalone Apps with PyInstaller
-
-### Windows (`HeroPet.exe`)
+**Windows:**
 ```powershell
-pip install pyinstaller
-
 pyinstaller --noconfirm --onefile --windowed --name HeroPet --add-data "assets;assets" main.py
 ```
-Output: `dist\HeroPet.exe`
 
-### macOS (`HeroPet.app`)
-*(Note the `:` path separator instead of `;` on macOS!)*
+**macOS:**
 ```bash
-pip install pyinstaller
-
 pyinstaller --noconfirm --windowed --name HeroPet --add-data "assets:assets" main.py
 ```
-Output: `dist/HeroPet.app`
-
-> **Custom Asset Overrides Without Rebuilding:**
-> - **Windows:** Drop updated `.gif` files into `assets/deku/` or `assets/bakugo/` next to `HeroPet.exe` (`config.json` is also saved beside `HeroPet.exe`).
-> - **macOS:** Drop updated `.gif` files into `~/Library/Application Support/HeroPet/assets/` (`config.json` is saved in `~/Library/Application Support/HeroPet/config.json`).

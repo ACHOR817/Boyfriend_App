@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""HeroPet — Mutual Two-Way Windows & macOS Desktop Pet (Deku <-> Bakugo).
+"""HeroPet — Asset-Locked Mutual Two-Way Desktop Companion (Windows & macOS).
 
 Entry point that coordinates:
-- Auto-generation of placeholder sprite GIFs if assets/ is missing files
+- External reference-art AssetRegistry & deterministic validator (NO procedural character fallback)
 - First-launch dark-mode "WHO ARE YOU?" role & Firebase setup modal
-- Frameless always-on-top PetWindow with procedural micro-animations
-- Hover-only glassmorphic HoverMenu & harassment EffectsManager
-- Two-way Firebase Realtime Database sync + 15-minute Windows/macOS idle auto-sleepy
-- System tray / menu bar icon (Reset Position, Swap Role, Settings, Quit)
+- Frameless always-on-top PetWindow with static states & stepped 2-3 frame comic interactions
+- Hover-only glassmorphic HoverMenu & EffectsManager
+- Two-way Firebase Realtime Database command sync (with SHA-256 local caching) + 15-min idle monitor
+- System tray / macOS menu bar icon (Reset Position, Swap Role, Settings, Quit)
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from PyQt6.QtCore import QPoint, QRectF, Qt
 from PyQt6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from asset_registry import AssetRegistry, AssetValidationError
 from config_manager import (
     AppConfig,
     ConfigManager,
@@ -27,45 +28,29 @@ from config_manager import (
     RoleSetupDialog,
     UI_FONT_FAMILY,
     get_app_dir,
-    get_sprite_path,
 )
 from effects import EffectsManager
 from firebase_sync import FirebaseSync, WindowsIdleMonitor
 from hover_menu import HoverMenu
 from pet_window import PetWindow
-from tools.sprite_processor import CHARACTERS, STATES, ensure_default_assets
-
-
-def _ensure_assets_ready() -> None:
-    """Auto-generate cute placeholder animated GIFs if any character/state GIF is missing."""
-    missing = any(
-        not get_sprite_path(char, state).exists()
-        for char in CHARACTERS
-        for state in STATES
-    )
-    if missing:
-        target_assets = get_app_dir() / "assets"
-        ensure_default_assets(target_assets, force=False)
 
 
 def _create_tray_icon(role: str) -> QIcon:
     """Generate a crisp 64x64 HeroPet system tray / macOS menu bar icon."""
-    theme = ROLE_THEMES.get(role, ROLE_THEMES["deku"])
+    theme = ROLE_THEMES.get(role, ROLE_THEMES["controller"])
     pixmap = QPixmap(64, 64)
     pixmap.fill(Qt.GlobalColor.transparent)
 
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-    # Dark circular badge with hero-colored ring
     painter.setBrush(QBrush(QColor("#0F172A")))
     painter.setPen(QPen(QColor(theme["accent"]), 5.0))
     painter.drawEllipse(QRectF(5, 5, 54, 54))
 
-    # Hero initial ("D" for Deku, "B" for Bakugo)
     painter.setPen(QColor(theme["border"]))
     painter.setFont(QFont(UI_FONT_FAMILY, 26, QFont.Weight.ExtraBold))
-    letter = "D" if role == "deku" else "B"
+    letter = "C" if role == "controller" else "P"
     painter.drawText(QRectF(0, 0, 64, 64), Qt.AlignmentFlag.AlignCenter, letter)
     painter.end()
 
@@ -73,15 +58,22 @@ def _create_tray_icon(role: str) -> QIcon:
 
 
 class HeroPetApp:
-    """Main application controller wiring PetWindow, HoverMenu, Effects, Firebase, and Tray."""
+    """Main application controller wiring AssetRegistry, PetWindow, HoverMenu, Effects, Firebase, and Tray."""
 
-    def __init__(self, qt_app: QApplication, config_mgr: ConfigManager, config: AppConfig) -> None:
+    def __init__(
+        self,
+        qt_app: QApplication,
+        config_mgr: ConfigManager,
+        config: AppConfig,
+        registry: AssetRegistry,
+    ) -> None:
         self.qt_app = qt_app
         self.config_mgr = config_mgr
         self.config = config
+        self.registry = registry
 
-        # 1. Pet Window (Deku user sees chibi Bakugo; Bakugo user sees chibi Deku)
-        self.pet = PetWindow(character=self.config.partner_character)
+        # 1. Asset-Locked Companion Window (controller displays partner, and vice versa)
+        self.pet = PetWindow(character=self.config.partner_character, registry=self.registry)
         self.pet.move_to_saved_or_default(self.config.pet_position)
 
         # 2. Hover-Only Glassmorphic Menu
@@ -102,13 +94,11 @@ class HeroPetApp:
         self._tray_menu: Optional[QMenu] = None
         self.tray = self._setup_tray()
 
-        # Register own windows so Perch Mode ignores HeroPet's own UI
         self.pet.register_own_hwnd(self.pet)
         self.pet.register_own_hwnd(self.menu)
 
         self._wire_signals()
 
-        # Apply saved perch preference & start background services
         if self.config.perch_mode:
             self.pet.set_perch_mode(True)
 
@@ -122,7 +112,6 @@ class HeroPetApp:
         tray = QSystemTrayIcon(_create_tray_icon(self.config.role), self.qt_app)
         self._update_tray_tooltip(tray)
 
-        # Keep strong reference on self so macOS menu bar never garbage-collects the QMenu
         tray_menu = QMenu()
         self._tray_menu = tray_menu
 
@@ -188,27 +177,29 @@ class HeroPetApp:
     # -- Signal Wiring -------------------------------------------------------
 
     def _wire_signals(self) -> None:
-        # Hover behavior between pet & menu
         self.pet.hovered_in.connect(self.menu.show_above_pet)
         self.pet.hovered_out.connect(self.menu.schedule_hide)
         self.pet.moved_live.connect(self._on_pet_moved)
         self.pet.position_changed.connect(self._on_position_saved)
         self.pet.perch_mode_changed.connect(self._on_perch_changed)
         self.pet.poked.connect(self._on_pet_poked)
+        self.pet.interaction_started.connect(self._on_interaction_started)
+        self.pet.interaction_finished.connect(lambda _iid: self.menu.set_active_state("idle"))
 
         # Hover menu triggers
         self.menu.state_triggered.connect(self._on_menu_state_triggered)
+        self.menu.interaction_triggered.connect(self._on_menu_interaction_triggered)
         self.menu.perch_toggled.connect(self.pet.set_perch_mode)
         self.menu.hijack_triggered.connect(self._on_menu_hijack_triggered)
         self.menu.stickers_triggered.connect(self._on_menu_stickers_triggered)
         self.menu.note_submitted.connect(self._on_menu_note_submitted)
         self.menu.swap_role_requested.connect(self.swap_role)
 
-        # Firebase real-time incoming signals & status
+        # Firebase real-time incoming commands & status
         self.firebase.signal_received.connect(self._on_remote_signal)
         self.firebase.connection_status_changed.connect(self.menu.set_connection_status)
 
-        # Windows 15-minute inactivity monitor
+        # 15-minute inactivity monitor
         self.idle_monitor.idle_triggered.connect(self._on_user_idle)
         self.idle_monitor.activity_resumed.connect(self._on_user_resumed)
 
@@ -218,7 +209,7 @@ class HeroPetApp:
         return bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
 
     def _should_preview_locally(self) -> bool:
-        """Preview effects directly on own pet when offline/local or when Shift-clicking."""
+        """Preview directly on own companion when offline/local or when Shift-clicking."""
         return (not self.config.is_firebase_configured) or self._is_shift_held()
 
     def _on_pet_moved(self, _pos: QPoint) -> None:
@@ -238,6 +229,14 @@ class HeroPetApp:
         if self.config.is_firebase_configured:
             self.firebase.send_poke()
 
+    def _on_interaction_started(self, _interaction_id: str, sfx_cue: str) -> None:
+        """Lightweight non-blocking SFX cue hook when a stepped comic interaction starts."""
+        if sfx_cue:
+            try:
+                QApplication.beep()
+            except Exception:
+                pass
+
     def _on_menu_state_triggered(self, state: str) -> None:
         if self._should_preview_locally():
             self.pet.set_state(state)
@@ -248,7 +247,49 @@ class HeroPetApp:
             if not self._is_shift_held():
                 self.effects.show_note(
                     self.config.role,
-                    f"Sent '{state.title()}' mood to {self.config.partner_character.title()}!",
+                    f"Sent '{state.replace('_', ' ').title()}' to {self.config.partner_character.title()}!",
+                    duration=2.4,
+                )
+
+    def _on_menu_interaction_triggered(self, interaction_id: str) -> None:
+        """Send a cross-PC stepped 2-3 frame comic command (and preview locally when offline/Shift)."""
+        # Resolve target comic metadata from manifest/atlas (frames[], hold_ms[], sfx_cue, checksum)
+        target_role = self.config.partner_character
+        atlas_entry = (
+            self.registry.atlas.get("roles", {})
+            .get(target_role, {})
+            .get("interactions", {})
+            .get(interaction_id, {})
+        )
+        manifest_spec = self.registry.manifest.get("comic_interactions", {}).get(interaction_id, {})
+
+        frames = list(atlas_entry.get("frames", []))
+        hold_ms = list(atlas_entry.get("hold_ms", manifest_spec.get("hold_ms", [350, 450, 700])))
+        sfx_cue = atlas_entry.get("sfx_cue") or manifest_spec.get("sfx_cue")
+        checksum = atlas_entry.get("sha256") if not atlas_entry.get("is_placeholder") else None
+
+        if self._should_preview_locally():
+            self.pet.play_comic_interaction(
+                interaction_id=interaction_id,
+                frames=frames or None,
+                hold_ms=hold_ms,
+                sfx_cue=sfx_cue,
+                checksum=checksum,
+                settle_state=manifest_spec.get("settle_state", "idle"),
+            )
+
+        if self.config.is_firebase_configured:
+            self.firebase.send_interaction(
+                interaction_id=interaction_id,
+                frames=frames,
+                hold_ms=hold_ms,
+                sfx_cue=sfx_cue,
+                checksum=checksum,
+            )
+            if not self._is_shift_held():
+                self.effects.show_note(
+                    self.config.role,
+                    f"Triggered '{interaction_id.replace('_', ' ').title()}' on {target_role.title()}!",
                     duration=2.4,
                 )
 
@@ -269,7 +310,6 @@ class HeroPetApp:
         if self._should_preview_locally():
             self.effects.drop_stickers(character=self.config.role, count=14)
         else:
-            # Visual confirmation burst on sender's screen too
             self.effects.drop_stickers(character=self.config.role, count=6)
         if self.config.is_firebase_configured:
             self.firebase.send_stickers(character=self.config.role, count=14)
@@ -292,10 +332,26 @@ class HeroPetApp:
         sig_type = str(payload.get("type", "")).lower()
         sender = str(payload.get("sender", self.config.partner_character)).lower()
 
+        if sig_type == "interaction" or payload.get("interaction_id"):
+            interaction_id = str(payload.get("interaction_id", "")).strip()
+            if interaction_id:
+                frames = payload.get("frames")
+                hold_ms = payload.get("hold_ms")
+                self.pet.play_comic_interaction(
+                    interaction_id=interaction_id,
+                    frames=list(frames) if isinstance(frames, list) else None,
+                    hold_ms=[int(x) for x in hold_ms] if isinstance(hold_ms, list) else None,
+                    sfx_cue=payload.get("sfx_cue"),
+                    checksum=payload.get("checksum"),
+                    remote_url=payload.get("asset_url"),
+                    settle_state="idle",
+                )
+            return
+
         if sig_type == "state":
             state = str(payload.get("state", "idle")).lower()
             self.pet.set_state(state)
-            self.menu.set_active_state(state)
+            self.menu.set_active_state(self.pet.state)
 
         elif sig_type == "hijack":
             duration = float(payload.get("duration", 3.5))
@@ -316,7 +372,7 @@ class HeroPetApp:
             self.pet.trigger_poke_bounce(strength=1.15)
 
     def _on_user_idle(self) -> None:
-        """After 15 minutes of Windows inactivity, automatically set partner's pet to sleepy."""
+        """After 15 minutes of inactivity, automatically set partner's companion to sleepy."""
         if self.config.is_firebase_configured:
             self.firebase.send_state("sleepy")
         else:
@@ -324,7 +380,7 @@ class HeroPetApp:
             self.menu.set_active_state("sleepy")
 
     def _on_user_resumed(self) -> None:
-        """Wake partner's pet back to idle when user returns from inactivity."""
+        """Wake partner's companion back to idle when user returns from inactivity."""
         if self.config.is_firebase_configured:
             self.firebase.send_state("idle")
         else:
@@ -334,7 +390,7 @@ class HeroPetApp:
     # -- Role Swap, Settings, Reset & Quit -----------------------------------
 
     def swap_role(self) -> None:
-        """Toggle between Deku and Bakugo, swapping sprites, theme, and Firebase channels."""
+        """Toggle between Controller and Partner roles, swapping sprites, theme, and channels."""
         self.config.swap_role()
         self.config_mgr.save(self.config)
 
@@ -400,13 +456,23 @@ def _log_fatal_error(exc: BaseException) -> None:
 
 
 def main() -> int:
+    # Optional CLI strict validation mode: `python main.py --validate-assets`
+    if "--validate-assets" in sys.argv:
+        try:
+            AssetRegistry(strict=True).validate_all(strict=True)
+            print("[HeroPet] All reference assets passed strict deterministic validation.")
+            return 0
+        except AssetValidationError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+
     qt_app = QApplication(sys.argv)
     qt_app.setApplicationName("HeroPet")
     qt_app.setQuitOnLastWindowClosed(False)
 
     try:
-        # Ensure all 18 placeholder GIFs exist on first run if assets/ is empty
-        _ensure_assets_ready()
+        # Asset-locked registry (never draws procedural character fallback shapes)
+        registry = AssetRegistry(strict=False)
 
         config_mgr = ConfigManager()
         config = config_mgr.load()
@@ -421,9 +487,8 @@ def main() -> int:
             config = dialog.result_config
             config_mgr.save(config)
 
-        controller = HeroPetApp(qt_app, config_mgr, config)
+        controller = HeroPetApp(qt_app, config_mgr, config, registry)
         controller.pet.raise_()
-        # Keep strong reference for lifetime of the Qt event loop
         qt_app._heropet_controller = controller  # type: ignore[attr-defined]
         return qt_app.exec()
     except Exception as exc:

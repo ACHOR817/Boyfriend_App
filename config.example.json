@@ -1,5 +1,5 @@
 {
-  "role": "deku",
+  "role": "controller",
   "firebase_url": "https://your-project-id-default-rtdb.firebaseio.com",
   "perch_mode": false,
   "idle_timeout_minutes": 15,

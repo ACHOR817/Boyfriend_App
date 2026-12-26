@@ -1,4 +1,4 @@
-"""Hover-only glassmorphic popup menu for HeroPet states, harassment mechanics, and role swap."""
+"""Hover-only glassmorphic popup menu for static states, stepped comic interactions, and role swap."""
 
 from __future__ import annotations
 
@@ -17,20 +17,26 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from asset_registry import normalize_role_id
 from config_manager import ROLE_THEMES, UI_FONT_FAMILY, get_overlay_window_flags
 
 if TYPE_CHECKING:
     from pet_window import PetWindow
 
-ACTIVE_STATE_BUTTONS: Tuple[Tuple[str, str, str], ...] = (
+STATIC_STATE_BUTTONS: Tuple[Tuple[str, str, str], ...] = (
     ("happy", "😊", "Happy"),
-    ("angry", "💢", "Angry"),
+    ("tsundere_blush", "😳", "Blush"),
     ("sleepy", "💤", "Sleepy"),
-    ("sad", "😢", "Sad"),
-    ("jealous", "😒", "Jealous"),
-    ("eating", "🍜", "Eating"),
-    ("gaming", "🎮", "Gaming"),
-    ("trolling", "😈", "Trolling"),
+    ("cheering", "🎉", "Cheering"),
+    ("focused", "🎧", "Focused"),
+    ("pout", "😤", "Pout"),
+)
+
+COMIC_INTERACTION_BUTTONS: Tuple[Tuple[str, str, str], ...] = (
+    ("poke_spark", "⚡", "Poke Spark"),
+    ("blush_react", "😳", "Blush React"),
+    ("cozy_sync", "☕", "Cozy Sync"),
+    ("cheer_ping", "🎉", "Cheer Ping"),
 )
 
 STATUS_META: Dict[str, Tuple[str, str]] = {
@@ -46,16 +52,17 @@ class HoverMenu(QWidget):
     """Compact dark translucent glassmorphic menu revealed exclusively on mouse hover."""
 
     state_triggered = pyqtSignal(str)
+    interaction_triggered = pyqtSignal(str)
     perch_toggled = pyqtSignal(bool)
     hijack_triggered = pyqtSignal()
     stickers_triggered = pyqtSignal()
     note_submitted = pyqtSignal(str)
     swap_role_requested = pyqtSignal()
 
-    def __init__(self, pet_window: "PetWindow", role: str = "deku", parent: Optional[QWidget] = None) -> None:
+    def __init__(self, pet_window: "PetWindow", role: str = "controller", parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._pet = pet_window
-        self._role = role
+        self._role = normalize_role_id(role)
         self._current_state = "idle"
         self._perch_active = False
         self._status = "local"
@@ -73,15 +80,16 @@ class HoverMenu(QWidget):
         self._hide_timer.timeout.connect(self._hide_if_unhovered)
 
         self._state_buttons: Dict[str, QPushButton] = {}
+        self._interaction_buttons: Dict[str, QPushButton] = {}
         self._build_ui()
-        self.apply_role_theme(role)
+        self.apply_role_theme(self._role)
         self.set_connection_status("local")
         self.hide()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 11, 12, 12)
-        root.setSpacing(8)
+        root.setSpacing(7)
 
         # -- Header Row: Status Dot + Role Summary + Swap Role Button --------
         header = QHBoxLayout()
@@ -98,7 +106,7 @@ class HoverMenu(QWidget):
         self._swap_btn = QPushButton("⇄ Swap")
         self._swap_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._swap_btn.setFixedHeight(22)
-        self._swap_btn.setToolTip("Swap between Deku and Bakugo")
+        self._swap_btn.setToolTip("Swap between Controller and Partner roles")
         self._swap_btn.clicked.connect(self.swap_role_requested.emit)
 
         header.addWidget(self._status_dot)
@@ -106,47 +114,66 @@ class HoverMenu(QWidget):
         header.addWidget(self._swap_btn)
         root.addLayout(header)
 
-        # -- 8 Active State Triggers (2x4 Grid) ------------------------------
+        # -- 6 Static Sprite State Triggers (2x3 Grid) -----------------------
         states_grid = QGridLayout()
         states_grid.setSpacing(5)
-        for idx, (state_key, emoji, label) in enumerate(ACTIVE_STATE_BUTTONS):
+        for idx, (state_key, emoji, label) in enumerate(STATIC_STATE_BUTTONS):
             btn = QPushButton(f"{emoji} {label}")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setFixedHeight(27)
             btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.DemiBold))
             btn.clicked.connect(lambda _checked=False, s=state_key: self._on_state_clicked(s))
             self._state_buttons[state_key] = btn
-            states_grid.addWidget(btn, idx // 4, idx % 4)
+            states_grid.addWidget(btn, idx // 3, idx % 3)
         root.addLayout(states_grid)
 
-        # -- Harassment & Mode Action Buttons (2x2 Grid) ---------------------
+        # -- 4 Stepped Comic Interaction Triggers (2x2 Grid) -----------------
+        comic_lbl = QLabel("COMIC INTERACTIONS")
+        comic_lbl.setFont(QFont(UI_FONT_FAMILY, 8, QFont.Weight.Bold))
+        comic_lbl.setStyleSheet("color: #94A3B8; background: transparent; letter-spacing: 1px;")
+        root.addWidget(comic_lbl)
+
+        comic_grid = QGridLayout()
+        comic_grid.setSpacing(5)
+        for idx, (inter_key, emoji, label) in enumerate(COMIC_INTERACTION_BUTTONS):
+            btn = QPushButton(f"{emoji} {label}")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setFixedHeight(27)
+            btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
+            btn.setToolTip(f"Trigger stepped 2-3 frame comic GIF '{inter_key}' then settle to idle")
+            btn.clicked.connect(lambda _checked=False, iid=inter_key: self._on_interaction_clicked(iid))
+            self._interaction_buttons[inter_key] = btn
+            comic_grid.addWidget(btn, idx // 2, idx % 2)
+        root.addLayout(comic_grid)
+
+        # -- Mode & Harassment Controls (2x2 Grid) ---------------------------
         actions_grid = QGridLayout()
         actions_grid.setSpacing(5)
 
         self._perch_btn = QPushButton("📌 Perch Mode")
         self._perch_btn.setCheckable(True)
         self._perch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._perch_btn.setFixedHeight(28)
+        self._perch_btn.setFixedHeight(27)
         self._perch_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
-        self._perch_btn.setToolTip("Snap pet onto the top edge of the active window")
+        self._perch_btn.setToolTip("Snap companion onto the top edge of the active window")
         self._perch_btn.toggled.connect(self._on_perch_toggled)
 
         self._hijack_btn = QPushButton("🖱 Hijack Cursor")
         self._hijack_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._hijack_btn.setFixedHeight(28)
+        self._hijack_btn.setFixedHeight(27)
         self._hijack_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
-        self._hijack_btn.setToolTip("Pet chases and gently nudges mouse cursor for 3.5s")
+        self._hijack_btn.setToolTip("Companion chases and gently nudges mouse cursor for 3.5s")
         self._hijack_btn.clicked.connect(self.hijack_triggered.emit)
 
         self._stickers_btn = QPushButton("✨ Drop Stickers")
         self._stickers_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._stickers_btn.setFixedHeight(28)
+        self._stickers_btn.setFixedHeight(27)
         self._stickers_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._stickers_btn.clicked.connect(self.stickers_triggered.emit)
 
         self._note_toggle_btn = QPushButton("💬 Send Note")
         self._note_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._note_toggle_btn.setFixedHeight(28)
+        self._note_toggle_btn.setFixedHeight(27)
         self._note_toggle_btn.setFont(QFont(UI_FONT_FAMILY, 9, QFont.Weight.Bold))
         self._note_toggle_btn.setToolTip("Send a floating comic speech bubble (8s)")
         self._note_toggle_btn.clicked.connect(self._toggle_note_composer)
@@ -180,30 +207,25 @@ class HoverMenu(QWidget):
         self._note_row.hide()
         root.addWidget(self._note_row)
 
-        self.setFixedWidth(318)
+        self.setFixedWidth(316)
         self.adjustSize()
 
     # -- Theme & State Synchronization ---------------------------------------
 
     def apply_role_theme(self, role: str) -> None:
-        """Update glassmorphic accent styling for Deku (emerald) or Bakugo (fiery orange)."""
-        self._role = role if role in ROLE_THEMES else "deku"
+        """Update glassmorphic accent styling for Controller (orange) or Partner (emerald)."""
+        self._role = normalize_role_id(role)
         theme = ROLE_THEMES[self._role]
         accent = theme["accent"]
         accent_hover = theme["accent_hover"]
         border = theme["border"]
         soft = theme["accent_soft"]
 
-        partner_name = "Bakugo" if self._role == "deku" else "Deku"
-        self._title_lbl.setText(f"{theme['emoji']} {theme['name']}  →  {partner_name}")
+        target_name = "Partner" if self._role == "controller" else "Controller"
+        self._title_lbl.setText(f"{theme['emoji']} {theme['name']}  →  {target_name}")
 
-        sticker_label = "💚 Drop Hearts" if self._role == "deku" else "💥 Drop Sparks"
+        sticker_label = "💥 Drop Sparks" if self._role == "controller" else "💚 Drop Hearts"
         self._stickers_btn.setText(sticker_label)
-        self._stickers_btn.setToolTip(
-            "Spawn fading floating hearts (Deku)"
-            if self._role == "deku"
-            else "Spawn fading explosion sparks (Bakugo)"
-        )
 
         self._swap_btn.setStyleSheet(
             f"""
@@ -223,6 +245,22 @@ class HoverMenu(QWidget):
             }}
             """
         )
+
+        comic_qss = f"""
+            QPushButton {{
+                background-color: {soft};
+                color: #F8FAFC;
+                border: 1px solid {border};
+                border-radius: 8px;
+                padding: 2px 6px;
+            }}
+            QPushButton:hover {{
+                background-color: {accent};
+                color: #0B1120;
+            }}
+        """
+        for btn in self._interaction_buttons.values():
+            btn.setStyleSheet(comic_qss)
 
         action_qss = f"""
             QPushButton {{
@@ -355,7 +393,6 @@ class HoverMenu(QWidget):
         screen = QApplication.screenAt(pet_geo.center()) or QApplication.primaryScreen()
         if screen is not None:
             avail = screen.availableGeometry()
-            # Flip below the pet if there isn't enough room above (e.g. perched at top of screen)
             if y < avail.top() + 6:
                 y = pet_geo.bottom() - 8
             x = max(avail.left() + 8, min(x, avail.right() - self.width() - 8))
@@ -377,7 +414,6 @@ class HoverMenu(QWidget):
             return
         if self._note_open and self._note_input.hasFocus():
             return
-        # Also keep open if cursor returned back onto the pet
         if self._pet.underMouse():
             return
         self._note_row.hide()
@@ -389,6 +425,9 @@ class HoverMenu(QWidget):
 
     def _on_state_clicked(self, state: str) -> None:
         self.state_triggered.emit(state)
+
+    def _on_interaction_clicked(self, interaction_id: str) -> None:
+        self.interaction_triggered.emit(interaction_id)
 
     def _on_perch_toggled(self, checked: bool) -> None:
         self._perch_active = checked
@@ -441,7 +480,6 @@ class HoverMenu(QWidget):
 
         rect = QRectF(1.5, 1.5, self.width() - 3.0, self.height() - 3.0)
 
-        # Frosted dark glass vertical gradient
         grad = QLinearGradient(0, 0, 0, self.height())
         grad.setColorAt(0.0, QColor(18, 26, 44, 232))
         grad.setColorAt(1.0, QColor(11, 17, 32, 240))
@@ -453,7 +491,6 @@ class HoverMenu(QWidget):
         painter.setPen(QPen(border_color, 1.5))
         painter.drawRoundedRect(rect, 15.0, 15.0)
 
-        # Subtle inner top glass specular highlight
         highlight = QRectF(14.0, 2.5, self.width() - 28.0, 1.0)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(QColor(255, 255, 255, 42)))

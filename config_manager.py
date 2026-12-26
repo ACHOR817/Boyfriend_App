@@ -8,7 +8,13 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-VALID_ROLES = ("deku", "bakugo")
+VALID_ROLES = ("controller", "partner")
+LEGACY_ROLE_MAP = {
+    "controller": "controller",
+    "bakugo": "controller",
+    "partner": "partner",
+    "deku": "partner",
+}
 DEFAULT_IDLE_TIMEOUT_MINUTES = 15
 
 IS_WINDOWS = sys.platform == "win32"
@@ -17,25 +23,34 @@ IS_MACOS = sys.platform == "darwin"
 UI_FONT_FAMILY = "Helvetica Neue" if IS_MACOS else "Segoe UI"
 EMOJI_FONT_FAMILY = "Apple Color Emoji" if IS_MACOS else "Segoe UI Emoji"
 
+_CONTROLLER_THEME: Dict[str, str] = {
+    "name": "Controller",
+    "short_label": "Ash-Blonde Hoodie",
+    "accent": "#F97316",
+    "accent_hover": "#EA580C",
+    "accent_soft": "rgba(249, 115, 22, 0.18)",
+    "border": "#FB923C",
+    "tagline": "Spiky Ash-Blonde · Orange-Trim Hoodie",
+    "emoji": "💥",
+}
+
+_PARTNER_THEME: Dict[str, str] = {
+    "name": "Partner",
+    "short_label": "Green Hair Knit",
+    "accent": "#10B981",
+    "accent_hover": "#059669",
+    "accent_soft": "rgba(16, 185, 129, 0.18)",
+    "border": "#34D399",
+    "tagline": "Messy Dark Green · Teal/Cream Knit",
+    "emoji": "⚡",
+}
+
 ROLE_THEMES: Dict[str, Dict[str, str]] = {
-    "deku": {
-        "name": "Deku",
-        "accent": "#10B981",
-        "accent_hover": "#059669",
-        "accent_soft": "rgba(16, 185, 129, 0.18)",
-        "border": "#34D399",
-        "tagline": "Emerald Hero · Displays Chibi Bakugo",
-        "emoji": "⚡",
-    },
-    "bakugo": {
-        "name": "Bakugo",
-        "accent": "#F97316",
-        "accent_hover": "#EA580C",
-        "accent_soft": "rgba(249, 115, 22, 0.18)",
-        "border": "#FB923C",
-        "tagline": "Explosion Hero · Displays Chibi Deku",
-        "emoji": "💥",
-    },
+    "controller": _CONTROLLER_THEME,
+    "partner": _PARTNER_THEME,
+    # Backwards-compatible aliases
+    "bakugo": _CONTROLLER_THEME,
+    "deku": _PARTNER_THEME,
 }
 
 
@@ -66,7 +81,7 @@ def get_assets_dir() -> Path:
     """Return the active assets directory, preferring external overrides over bundled assets."""
     external_assets = get_app_dir() / "assets"
     bundled_assets = get_bundle_dir() / "assets"
-    if external_assets.exists() and any(external_assets.rglob("*.gif")):
+    if external_assets.exists() and (external_assets / "manifest.json").exists():
         return external_assets
     if bundled_assets.exists():
         return bundled_assets
@@ -74,15 +89,21 @@ def get_assets_dir() -> Path:
 
 
 def get_sprite_path(character: str, state: str) -> Path:
-    """Resolve sprite path, allowing custom GIF overrides outside the executable/app bundle."""
-    rel = Path("assets") / character / f"{state}.gif"
-    external = get_app_dir() / rel
-    if external.exists() and external.stat().st_size > 0:
-        return external
-    bundled = get_bundle_dir() / rel
-    if bundled.exists() and bundled.stat().st_size > 0:
-        return bundled
-    return external
+    """Resolve static sprite path via external overrides or bundled assets."""
+    canon = LEGACY_ROLE_MAP.get((character or "").strip().lower(), "partner")
+    for ext in ("png", "gif"):
+        rel = Path("assets") / canon / "states" / f"{state}.{ext}"
+        external = get_app_dir() / rel
+        if external.exists() and external.stat().st_size > 0:
+            return external
+        bundled = get_bundle_dir() / rel
+        if bundled.exists() and bundled.stat().st_size > 0:
+            return bundled
+    ph_rel = Path("assets") / "placeholders" / "designated_placeholder.png"
+    ext_ph = get_app_dir() / ph_rel
+    if ext_ph.exists():
+        return ext_ph
+    return get_bundle_dir() / ph_rel
 
 
 def normalize_firebase_url(url: str) -> str:
@@ -97,16 +118,15 @@ def normalize_firebase_url(url: str) -> str:
 class AppConfig:
     """Persisted HeroPet user configuration (stored in local config.json, excluded from Git)."""
 
-    role: str = "deku"
+    role: str = "controller"
     firebase_url: str = ""
     perch_mode: bool = False
     idle_timeout_minutes: int = DEFAULT_IDLE_TIMEOUT_MINUTES
     pet_position: Optional[Dict[str, int]] = None
 
     def __post_init__(self) -> None:
-        self.role = self.role.lower().strip()
-        if self.role not in VALID_ROLES:
-            self.role = "deku"
+        raw_role = (self.role or "").lower().strip()
+        self.role = LEGACY_ROLE_MAP.get(raw_role, "controller")
         self.firebase_url = normalize_firebase_url(self.firebase_url)
         try:
             self.idle_timeout_minutes = max(1, int(self.idle_timeout_minutes))
@@ -115,18 +135,18 @@ class AppConfig:
 
     @property
     def partner_character(self) -> str:
-        """Selecting Deku displays Bakugo on screen, and vice versa."""
-        return "bakugo" if self.role == "deku" else "deku"
+        """Selecting controller displays partner on screen, and vice versa."""
+        return "partner" if self.role == "controller" else "controller"
 
     @property
     def listen_path(self) -> str:
-        """Firebase path this client listens to for incoming partner signals."""
-        return "/signals/to_deku" if self.role == "deku" else "/signals/to_bakugo"
+        """Firebase path this client listens to for incoming partner commands."""
+        return "/signals/to_controller" if self.role == "controller" else "/signals/to_partner"
 
     @property
     def send_path(self) -> str:
-        """Firebase path this client writes to when signaling the partner."""
-        return "/signals/to_bakugo" if self.role == "deku" else "/signals/to_deku"
+        """Firebase path this client writes to when sending commands to the other PC."""
+        return "/signals/to_partner" if self.role == "controller" else "/signals/to_controller"
 
     @property
     def is_firebase_configured(self) -> bool:
@@ -139,8 +159,8 @@ class AppConfig:
         return True
 
     def swap_role(self) -> str:
-        """Swap active role between 'deku' and 'bakugo' and return the new role."""
-        self.role = "bakugo" if self.role == "deku" else "deku"
+        """Swap active role between 'controller' and 'partner' and return the new role."""
+        self.role = "partner" if self.role == "controller" else "controller"
         return self.role
 
     def to_dict(self) -> Dict[str, Any]:
@@ -157,7 +177,7 @@ class AppConfig:
         else:
             pos = None
         return cls(
-            role=str(data.get("role", "deku")),
+            role=str(data.get("role", "controller")),
             firebase_url=str(data.get("firebase_url", "")),
             perch_mode=bool(data.get("perch_mode", False)),
             idle_timeout_minutes=int(data.get("idle_timeout_minutes", DEFAULT_IDLE_TIMEOUT_MINUTES)),
@@ -226,25 +246,25 @@ try:
         return flags
 
     class RoleCard(QFrame):
-        """Selectable hero card for Deku (Emerald Green) or Bakugo (Fiery Orange)."""
+        """Selectable role card for Controller (Fiery Orange) or Partner (Emerald Green)."""
 
         clicked = pyqtSignal(str)
 
         def __init__(self, role: str, parent: Optional[QWidget] = None) -> None:
             super().__init__(parent)
-            self.role = role
-            self.theme = ROLE_THEMES[role]
+            self.role = LEGACY_ROLE_MAP.get(role.lower(), "controller")
+            self.theme = ROLE_THEMES[self.role]
             self._selected = False
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.setFixedSize(215, 152)
+            self.setFixedSize(215, 158)
 
             layout = QVBoxLayout(self)
-            layout.setContentsMargins(16, 16, 16, 16)
-            layout.setSpacing(6)
+            layout.setContentsMargins(14, 14, 14, 14)
+            layout.setSpacing(5)
 
             badge = QLabel(self.theme["emoji"])
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            badge.setFont(QFont(EMOJI_FONT_FAMILY, 28))
+            badge.setFont(QFont(EMOJI_FONT_FAMILY, 26))
             badge.setStyleSheet("background: transparent; border: none;")
 
             title = QLabel(f"I AM {self.theme['name'].upper()}")
@@ -252,8 +272,8 @@ try:
             title.setFont(QFont(UI_FONT_FAMILY, 13, QFont.Weight.Bold))
             title.setStyleSheet(f"color: {self.theme['border']}; background: transparent; border: none;")
 
-            partner = "Bakugo" if role == "deku" else "Deku"
-            subtitle = QLabel(f"Displays Chibi {partner}\non your desktop")
+            other_label = "Green Hair Knit" if self.role == "controller" else "Ash-Blonde Hoodie"
+            subtitle = QLabel(f"{self.theme['short_label']}\nDisplays {other_label}")
             subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
             subtitle.setWordWrap(True)
             subtitle.setFont(QFont(UI_FONT_FAMILY, 9))
@@ -324,7 +344,7 @@ try:
             super().__init__(parent)
             self.setWindowTitle("HeroPet · First-Time Setup")
             self.setModal(True)
-            self.setFixedSize(500, 440)
+            self.setFixedSize(500, 448)
             self.setWindowFlags(
                 Qt.WindowType.Dialog
                 | Qt.WindowType.WindowTitleHint
@@ -355,7 +375,7 @@ try:
                 """
             )
 
-            self._selected_role = existing_config.role if existing_config else "deku"
+            self._selected_role = existing_config.role if existing_config else "controller"
             self._existing_config = existing_config
             self.result_config: Optional[AppConfig] = None
 
@@ -369,7 +389,7 @@ try:
             heading.setFont(QFont(UI_FONT_FAMILY, 20, QFont.Weight.ExtraBold))
             heading.setStyleSheet("color: #F8FAFC; letter-spacing: 2px;")
 
-            sub = QLabel("Pick your hero identity to sync two-way desktop pets with your partner.")
+            sub = QLabel("Pick your companion role to sync two-way comic interactions across PCs.")
             sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
             sub.setFont(QFont(UI_FONT_FAMILY, 10))
             sub.setStyleSheet("color: #94A3B8;")
@@ -380,12 +400,12 @@ try:
             # Role Cards Row
             cards_row = QHBoxLayout()
             cards_row.setSpacing(16)
-            self.deku_card = RoleCard("deku", self)
-            self.bakugo_card = RoleCard("bakugo", self)
-            self.deku_card.clicked.connect(self._on_role_selected)
-            self.bakugo_card.clicked.connect(self._on_role_selected)
-            cards_row.addWidget(self.deku_card)
-            cards_row.addWidget(self.bakugo_card)
+            self.controller_card = RoleCard("controller", self)
+            self.partner_card = RoleCard("partner", self)
+            self.controller_card.clicked.connect(self._on_role_selected)
+            self.partner_card.clicked.connect(self._on_role_selected)
+            cards_row.addWidget(self.controller_card)
+            cards_row.addWidget(self.partner_card)
             root.addLayout(cards_row)
 
             # Live channel hint
@@ -424,13 +444,14 @@ try:
             self._on_role_selected(self._selected_role)
 
         def _on_role_selected(self, role: str) -> None:
-            self._selected_role = role
-            self.deku_card.set_selected(role == "deku")
-            self.bakugo_card.set_selected(role == "bakugo")
+            canon = LEGACY_ROLE_MAP.get(role.lower(), "controller")
+            self._selected_role = canon
+            self.controller_card.set_selected(canon == "controller")
+            self.partner_card.set_selected(canon == "partner")
 
-            theme = ROLE_THEMES[role]
-            listen_p = "/signals/to_deku" if role == "deku" else "/signals/to_bakugo"
-            send_p = "/signals/to_bakugo" if role == "deku" else "/signals/to_deku"
+            theme = ROLE_THEMES[canon]
+            listen_p = "/signals/to_controller" if canon == "controller" else "/signals/to_partner"
+            send_p = "/signals/to_partner" if canon == "controller" else "/signals/to_controller"
             self.channel_hint.setText(f"Listens on {listen_p}  ·  Sends to {send_p}")
 
             self.launch_btn.setStyleSheet(

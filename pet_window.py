@@ -18,10 +18,11 @@ else:
     wintypes = None  # type: ignore[assignment]
 
 from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QMouseEvent, QMovie, QPainter, QPixmap
+from PyQt6.QtGui import QImage, QMouseEvent, QMovie, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from config_manager import IS_MACOS, get_overlay_window_flags, get_sprite_path
+from asset_registry import AssetRegistry, ResolvedAsset, normalize_role_id
+from config_manager import IS_MACOS, get_overlay_window_flags
 
 SPRITE_DIM = 130
 CANVAS_PADDING = 16
@@ -30,16 +31,21 @@ WINDOW_DIM = SPRITE_DIM + CANVAS_PADDING * 2  # 162x162 so shake & bounce never 
 ALL_STATES: Tuple[str, ...] = (
     "idle",
     "happy",
-    "angry",
+    "tsundere_blush",
     "sleepy",
-    "sad",
-    "jealous",
-    "eating",
-    "gaming",
-    "trolling",
+    "cheering",
+    "focused",
+    "pout",
 )
 
-SHAKE_STATES: Set[str] = {"angry", "trolling"}
+COMIC_INTERACTIONS: Tuple[str, ...] = (
+    "poke_spark",
+    "blush_react",
+    "cozy_sync",
+    "cheer_ping",
+)
+
+SHAKE_STATES: Set[str] = {"pout"}
 
 # ---------------------------------------------------------------------------
 # Cross-Platform Foreground Window Rect Helpers (Windows + macOS Perch Mode)
@@ -191,7 +197,7 @@ def get_foreground_window_rect(ignore_hwnds: Set[int]) -> Optional[Tuple[int, in
 
 
 class PetWindow(QWidget):
-    """Transparent, frameless, always-on-top desktop pet rendered with QMovie + procedural FX."""
+    """Asset-locked frameless always-on-top desktop pet with static states & stepped comic beats."""
 
     hovered_in = pyqtSignal()
     hovered_out = pyqtSignal()
@@ -199,13 +205,33 @@ class PetWindow(QWidget):
     position_changed = pyqtSignal(int, int)
     moved_live = pyqtSignal(QPoint)
     state_changed = pyqtSignal(str)
+    interaction_started = pyqtSignal(str, str)  # (interaction_id, sfx_cue)
+    interaction_finished = pyqtSignal(str)
     perch_mode_changed = pyqtSignal(bool)
 
-    def __init__(self, character: str = "bakugo", parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self,
+        character: str = "partner",
+        registry: Optional[AssetRegistry] = None,
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
-        self._character: str = character
+        self._registry: AssetRegistry = registry or AssetRegistry(strict=False)
+        self._character: str = normalize_role_id(character)
         self._state: str = "idle"
         self._movie: Optional[QMovie] = None
+        self._static_pixmap: Optional[QPixmap] = None
+        self._pixmap_cache: dict[str, QPixmap] = {}
+        self._last_resolved: Optional[ResolvedAsset] = None
+
+        # Stepped 2-3 frame comic interaction state (discrete holds, NO tweening)
+        self._comic_active: bool = False
+        self._comic_interaction_id: Optional[str] = None
+        self._comic_frames: list[QPixmap] = []
+        self._comic_hold_ms: list[int] = []
+        self._comic_frame_index: int = 0
+        self._comic_settle_state: str = "idle"
+
         self._perch_mode: bool = False
         self._perch_x_ratio: float = 0.72  # Preferred perch position along active window top edge
         self._hijack_active: bool = False
@@ -220,9 +246,9 @@ class PetWindow(QWidget):
         self._press_global = QPoint()
         self._moved_during_press: bool = False
 
-        # Procedural micro-animation clock & spring bounce state
+        # Subtle ambient micro-animation clock & spring bounce state (static states only)
         self._start_time: float = time.perf_counter()
-        self._poke_time: float = -10.0  # Timestamp of last click/poke bounce
+        self._poke_time: float = -10.0
         self._poke_strength: float = 1.0
 
         # Window setup: cross-platform frameless, transparent, always on top
@@ -233,12 +259,17 @@ class PetWindow(QWidget):
         self.setMouseTracking(True)
         self.setFixedSize(WINDOW_DIM, WINDOW_DIM)
 
+        # Discrete comic step timer (holds each frame for exact hold_ms[i], no tweening)
+        self._comic_timer = QTimer(self)
+        self._comic_timer.setSingleShot(True)
+        self._comic_timer.timeout.connect(self._advance_comic_frame)
+
         # Optional auto-revert timer for transient burst reactions
         self._revert_timer = QTimer(self)
         self._revert_timer.setSingleShot(True)
         self._revert_timer.timeout.connect(lambda: self.set_state("idle"))
 
-        # 60 FPS procedural animation loop (bobbing, squash/stretch, shake)
+        # 60 FPS ambient render loop (pauses distortion automatically during stepped comic frames)
         self._anim_timer = QTimer(self)
         self._anim_timer.setInterval(16)
         self._anim_timer.timeout.connect(self._on_anim_tick)
@@ -265,6 +296,10 @@ class PetWindow(QWidget):
     def perch_mode(self) -> bool:
         return self._perch_mode
 
+    @property
+    def is_playing_interaction(self) -> bool:
+        return self._comic_active
+
     def register_own_hwnd(self, widget: QWidget) -> None:
         """Register another HeroPet window so Perch Mode never tries to perch on our own UI."""
         try:
@@ -279,20 +314,21 @@ class PetWindow(QWidget):
         self._hijack_active = active
 
     def set_character(self, character: str) -> None:
-        """Switch displayed character ('deku' or 'bakugo') and reload current state sprite."""
-        if character == self._character:
+        """Switch displayed role ('controller' or 'partner') and reload current state sprite."""
+        canon = normalize_role_id(character)
+        if canon == self._character:
             return
-        self._character = character
+        self._stop_comic_interaction(settle=False)
+        self._character = canon
         self.load_sprite(self._character, self._state)
         self.trigger_poke_bounce(strength=0.75)
 
     def set_state(self, state: str, revert_after_seconds: Optional[float] = None) -> None:
-        """Switch displayed animation state (one of the 9 HeroPet states)."""
-        normalized = state.lower().strip()
-        if normalized not in ALL_STATES:
-            normalized = "idle"
-
+        """Switch displayed static state (canonical or legacy alias)."""
+        normalized = self._registry.map_state_id(state)
+        self._stop_comic_interaction(settle=False)
         self._revert_timer.stop()
+
         changed = normalized != self._state
         self._state = normalized
         self.load_sprite(self._character, self._state)
@@ -304,30 +340,151 @@ class PetWindow(QWidget):
         if changed:
             self.state_changed.emit(self._state)
 
+    def _load_cached_pixmap(self, path: Path, sha256: str = "") -> QPixmap:
+        """Load a PNG/image frame from RAM cache keyed by path + SHA-256 checksum."""
+        key = f"{path.resolve()}::{sha256}"
+        cached = self._pixmap_cache.get(key)
+        if cached is not None and not cached.isNull():
+            return cached
+        raw = self._registry.cache.read_bytes_cached(path)
+        pix = QPixmap()
+        pix.loadFromData(raw)
+        if not pix.isNull():
+            self._pixmap_cache[key] = pix
+        return pix
+
+    def _extract_gif_frames(self, gif_path: Path, sha256: str = "") -> list[QPixmap]:
+        """Extract discrete frames from a validated comic GIF into cached QPixmaps (no tweening)."""
+        from PIL import Image, ImageSequence
+
+        frames: list[QPixmap] = []
+        with Image.open(gif_path) as img:
+            for idx, frame in enumerate(ImageSequence.Iterator(img)):
+                key = f"{gif_path.resolve()}::{sha256}::f{idx}"
+                cached = self._pixmap_cache.get(key)
+                if cached is not None and not cached.isNull():
+                    frames.append(cached)
+                    continue
+                rgba = frame.convert("RGBA")
+                data = rgba.tobytes("raw", "RGBA")
+                qimg = QImage(data, rgba.width, rgba.height, QImage.Format.Format_RGBA8888).copy()
+                pix = QPixmap.fromImage(qimg)
+                self._pixmap_cache[key] = pix
+                frames.append(pix)
+        return frames
+
     def load_sprite(self, character: str, state: str) -> None:
-        """Load transparent GIF into QMovie at 130x130px with smooth scaling."""
-        gif_path: Path = get_sprite_path(character, state)
-        if not gif_path.exists():
-            gif_path = get_sprite_path(character, "idle")
+        """Load an asset-locked static state sprite via AssetRegistry (never procedural fallback)."""
+        resolved = self._registry.resolve_static_state(character, state, strict=False)
+        self._last_resolved = resolved
 
         if self._movie is not None:
             self._movie.stop()
             self._movie.deleteLater()
             self._movie = None
+        self._static_pixmap = None
 
-        if not gif_path.exists():
+        if not resolved.path.exists():
             self.update()
             return
 
-        movie = QMovie(str(gif_path), parent=self)
-        movie.setCacheMode(QMovie.CacheMode.CacheAll)
-        movie.frameChanged.connect(self.update)
-        movie.start()
-        self._movie = movie
+        if resolved.path.suffix.lower() == ".gif":
+            movie = QMovie(str(resolved.path), parent=self)
+            movie.setCacheMode(QMovie.CacheMode.CacheAll)
+            movie.frameChanged.connect(self.update)
+            movie.start()
+            self._movie = movie
+        else:
+            self._static_pixmap = self._load_cached_pixmap(resolved.path, resolved.sha256)
+
         self.update()
 
+    def play_comic_interaction(
+        self,
+        interaction_id: str,
+        frames: Optional[list[str]] = None,
+        hold_ms: Optional[list[int]] = None,
+        sfx_cue: Optional[str] = None,
+        checksum: Optional[str] = None,
+        remote_url: Optional[str] = None,
+        settle_state: str = "idle",
+    ) -> ResolvedAsset:
+        """Play a discrete 2-3 frame comic interaction with exact hold_ms[] then settle to idle."""
+        resolved = self._registry.resolve_comic_interaction(
+            role=self._character,
+            interaction_id=interaction_id,
+            override_frames=frames,
+            override_hold_ms=hold_ms,
+            override_checksum=checksum,
+            remote_url=remote_url,
+            strict=False,
+        )
+        self._last_resolved = resolved
+
+        pixmaps: list[QPixmap] = []
+        if len(resolved.frames) >= 2 and all(p.suffix.lower() != ".gif" for p in resolved.frames):
+            for fp in resolved.frames:
+                pix = self._load_cached_pixmap(fp, resolved.sha256)
+                if not pix.isNull():
+                    pixmaps.append(pix)
+        elif resolved.path.suffix.lower() == ".gif" and resolved.path.exists():
+            pixmaps = self._extract_gif_frames(resolved.path, resolved.sha256)
+        elif resolved.path.exists():
+            pix = self._load_cached_pixmap(resolved.path, resolved.sha256)
+            if not pix.isNull():
+                pixmaps.append(pix)
+
+        if not pixmaps:
+            return resolved
+
+        effective_holds = list(hold_ms) if hold_ms else list(resolved.hold_ms)
+        while len(effective_holds) < len(pixmaps):
+            effective_holds.append(effective_holds[-1] if effective_holds else 450)
+        effective_holds = [max(80, int(ms)) for ms in effective_holds[: len(pixmaps)]]
+
+        self._stop_comic_interaction(settle=False)
+        self._revert_timer.stop()
+
+        self._comic_active = True
+        self._comic_interaction_id = interaction_id
+        self._comic_frames = pixmaps
+        self._comic_hold_ms = effective_holds
+        self._comic_frame_index = 0
+        self._comic_settle_state = self._registry.map_state_id(settle_state)
+
+        effective_sfx = sfx_cue or resolved.sfx_cue or ""
+        self.interaction_started.emit(interaction_id, effective_sfx)
+        self.update()
+        self._comic_timer.start(self._comic_hold_ms[0])
+        return resolved
+
+    def _advance_comic_frame(self) -> None:
+        if not self._comic_active:
+            return
+        self._comic_frame_index += 1
+        if self._comic_frame_index >= len(self._comic_frames):
+            finished_id = self._comic_interaction_id or ""
+            settle_to = self._comic_settle_state
+            self._stop_comic_interaction(settle=False)
+            self.set_state(settle_to)
+            self.interaction_finished.emit(finished_id)
+            return
+        self.update()
+        self._comic_timer.start(self._comic_hold_ms[self._comic_frame_index])
+
+    def _stop_comic_interaction(self, settle: bool = False) -> None:
+        self._comic_timer.stop()
+        was_active = self._comic_active
+        self._comic_active = False
+        self._comic_interaction_id = None
+        self._comic_frames = []
+        self._comic_hold_ms = []
+        self._comic_frame_index = 0
+        if settle and was_active:
+            self.set_state(self._comic_settle_state)
+
     def trigger_poke_bounce(self, strength: float = 1.0) -> None:
-        """Trigger a lively squash-and-stretch spring bounce."""
+        """Trigger a lively squash-and-stretch spring bounce on static states."""
         self._poke_time = time.perf_counter()
         self._poke_strength = max(0.25, min(1.5, strength))
 
@@ -413,7 +570,10 @@ class PetWindow(QWidget):
         self.update()
 
     def _compute_procedural_transform(self) -> Tuple[float, float, float, float]:
-        """Compute (offset_x, offset_y, scale_x, scale_y) for lively micro-animations."""
+        """Compute (offset_x, offset_y, scale_x, scale_y); discrete comic frames skip tweening."""
+        if self._comic_active:
+            return 0.0, 0.0, 1.0, 1.0
+
         now = time.perf_counter()
         t = now - self._start_time
 
@@ -422,7 +582,7 @@ class PetWindow(QWidget):
             bob_y = math.sin(t * 1.35) * 1.6
             breath_sy = 1.0 + math.sin(t * 1.35) * 0.032
             breath_sx = 1.0 - math.sin(t * 1.35) * 0.020
-        elif self._state == "happy":
+        elif self._state in ("happy", "cheering"):
             bob_y = -abs(math.sin(t * 4.2)) * 4.0
             breath_sy = 1.0 + math.sin(t * 4.2) * 0.030
             breath_sx = 1.0 - math.sin(t * 4.2) * 0.020
@@ -441,31 +601,38 @@ class PetWindow(QWidget):
         if 0.0 <= dt_poke < 0.72:
             decay = math.exp(-6.2 * dt_poke)
             wave = math.cos(21.0 * dt_poke)
-            # Initial frame squashes wide & short, then rebounds tall & narrow
             squash = 0.19 * self._poke_strength * decay * wave
             scale_x *= 1.0 + squash
             scale_y *= max(0.72, 1.0 - squash * 1.08)
-            # Cute upward hop right after the initial squash
             hop = math.sin(min(math.pi, dt_poke * 8.5)) * 7.5 * self._poke_strength * decay
             offset_y -= hop
 
-        # 3. ±4px energetic shake for angry & trolling states
+        # 3. Subtle energetic shake for pout state
         if self._state in SHAKE_STATES:
-            offset_x += math.sin(t * 54.0) * 4.0
-            offset_y += math.cos(t * 43.0) * 1.8
+            offset_x += math.sin(t * 54.0) * 3.5
+            offset_y += math.cos(t * 43.0) * 1.5
 
         return offset_x, offset_y, scale_x, scale_y
+
+    def _current_raw_pixmap(self) -> Optional[QPixmap]:
+        if self._comic_active and self._comic_frames:
+            idx = min(self._comic_frame_index, len(self._comic_frames) - 1)
+            return self._comic_frames[idx]
+        if self._movie is not None:
+            pix = self._movie.currentPixmap()
+            if not pix.isNull():
+                return pix
+        if self._static_pixmap is not None and not self._static_pixmap.isNull():
+            return self._static_pixmap
+        return None
 
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
-        if self._movie is None:
-            return
-
-        raw_pixmap: QPixmap = self._movie.currentPixmap()
-        if raw_pixmap.isNull():
+        raw_pixmap = self._current_raw_pixmap()
+        if raw_pixmap is None or raw_pixmap.isNull():
             return
 
         # HiDPI-aware smooth 130x130px scaling
@@ -480,7 +647,7 @@ class PetWindow(QWidget):
 
         dx, dy, sx, sy = self._compute_procedural_transform()
 
-        # Pivot at bottom-center of the 130x130 sprite so squash/stretch stays grounded
+        # Pivot at bottom-center of the 130x130 sprite so baseline anchor stays grounded
         pivot_x = self.width() / 2.0 + dx
         pivot_y = CANVAS_PADDING + SPRITE_DIM + dy
 

@@ -1,0 +1,257 @@
+{
+  "schema_version": "2.0.0",
+  "project": "HeroPet",
+  "asset_policy": {
+    "asset_locked": true,
+    "allow_procedural_fallback": false,
+    "on_missing_asset_runtime": "designated_placeholder",
+    "on_missing_asset_validator": "fail_loud",
+    "designated_placeholder": "assets/placeholders/designated_placeholder.png",
+    "strict_checksum_verification": true
+  },
+  "shared_style": {
+    "art_direction": "2D chibi anime desktop companion, crisp cel-shaded lineart, expressive manga beats, no 3D render, no photorealism, no motion blur",
+    "linework": "clean uniform dark charcoal ink outline (#1E222B), medium-fine chibi weight, crisp anti-aliased silhouette",
+    "shading": "soft 2-tone cel shading with gentle pastel bounce light and clean catchlights",
+    "framing": "full-body standing chibi centered horizontally with feet planted consistently on the baseline anchor, generous transparent headroom for comic pop-ins",
+    "background_mode": "transparent",
+    "prompt_background_guidance": "isolated on pure transparent background (or clean solid pastel chroma key #F5F0FF with zero drop shadow, zero floor gradient, zero background scenery)",
+    "canvas_size": [130, 130],
+    "baseline_anchor_y": 124,
+    "baseline_tolerance_px": 6,
+    "min_transparent_border_ratio": 0.75,
+    "gif_disposal_mode": 2,
+    "tweening": "none",
+    "animation_style": "discrete 2-to-3 frame stepped comic keyframes with intentional hold durations"
+  },
+  "roles": {
+    "controller": {
+      "id": "controller",
+      "legacy_alias": "bakugo",
+      "display_name": "Controller",
+      "short_label": "Ash-Blonde Hoodie",
+      "emoji": "💥",
+      "reference_sheet": "assets/references/controller_reference_sheet.png",
+      "theme": {
+        "accent": "#F97316",
+        "accent_hover": "#EA580C",
+        "accent_soft": "rgba(249, 115, 22, 0.18)",
+        "border": "#FB923C"
+      },
+      "appearance_lock": {
+        "hair_silhouette": "wild spiky ash-blonde hair flaring outward in sharp triangular tufts around the crown and sides",
+        "eyes": "sharp expressive crimson-red eyes with intense angled brows",
+        "facial_marks": "clean fair complexion, sharp confident smirk or flustered tsundere frown",
+        "outfit": "oversized matte charcoal-black hoodie with vivid fiery-orange drawstrings, bold orange trim along cuffs and pocket edges, dark fitted joggers, chunky black-and-orange sneakers",
+        "palette": {
+          "hair_base": "#F2D58A",
+          "hair_shadow": "#C9A555",
+          "eyes": "#DC2626",
+          "hoodie_main": "#1F242D",
+          "hoodie_trim": "#F97316",
+          "accent_glow": "#FACC15",
+          "skin": "#FDE2CC",
+          "outline": "#1E222B"
+        }
+      },
+      "channel": {
+        "listen_path": "/signals/to_controller",
+        "send_path": "/signals/to_partner"
+      },
+      "asset_dirs": {
+        "states": "assets/controller/states",
+        "interactions": "assets/controller/interactions",
+        "frames": "assets/controller/frames"
+      }
+    },
+    "partner": {
+      "id": "partner",
+      "legacy_alias": "deku",
+      "display_name": "Partner",
+      "short_label": "Green Hair Knit",
+      "emoji": "⚡",
+      "reference_sheet": "assets/references/partner_reference_sheet.png",
+      "theme": {
+        "accent": "#10B981",
+        "accent_hover": "#059669",
+        "accent_soft": "rgba(16, 185, 129, 0.18)",
+        "border": "#34D399"
+      },
+      "appearance_lock": {
+        "hair_silhouette": "fluffy messy dark-forest-green hair with soft rounded curls and stray ahoge tufts",
+        "eyes": "large warm emerald-green eyes with bright glossy catchlights",
+        "facial_marks": "four tiny diamond-arranged freckles on each cheek and soft rosy blush",
+        "outfit": "cozy chunky teal-and-cream colorblock knit sweater with soft ribbed collar and cuffs, relaxed dark navy pants, bright crimson red sneakers",
+        "palette": {
+          "hair_base": "#1B4D3E",
+          "hair_highlight": "#2F8566",
+          "eyes": "#10B981",
+          "knit_teal": "#1D7A74",
+          "knit_cream": "#F5EFE0",
+          "sneakers": "#D63A46",
+          "skin": "#FDE2CC",
+          "outline": "#1E222B"
+        }
+      },
+      "channel": {
+        "listen_path": "/signals/to_partner",
+        "send_path": "/signals/to_controller"
+      },
+      "asset_dirs": {
+        "states": "assets/partner/states",
+        "interactions": "assets/partner/interactions",
+        "frames": "assets/partner/frames"
+      }
+    }
+  },
+  "static_states": {
+    "idle": {
+      "label": "Idle",
+      "emoji": "🙂",
+      "file_stem": "idle",
+      "pose_prompt": "relaxed neutral standing chibi pose, hands resting comfortably by sides or in hoodie pocket, gentle calm expression, feet planted squarely on baseline"
+    },
+    "happy": {
+      "label": "Happy",
+      "emoji": "😊",
+      "file_stem": "happy",
+      "pose_prompt": "cheerful beaming chibi pose, joyful curved eyes, warm smile, one hand lifted slightly in a happy wave, tiny pastel sparkle beside cheek"
+    },
+    "tsundere_blush": {
+      "label": "Tsundere Blush",
+      "emoji": "😳",
+      "file_stem": "tsundere_blush",
+      "pose_prompt": "flustered tsundere chibi pose, looking sideways while crossing arms defensively, bright pink blush streaks across cheeks and nose bridge, tiny embarrassed sweatdrop"
+    },
+    "sleepy": {
+      "label": "Sleepy",
+      "emoji": "💤",
+      "file_stem": "sleepy",
+      "pose_prompt": "drowsy half-asleep chibi pose, heavy drooping eyelids, gentle yawn or cozy head tilt, small floating pastel Zzz icon near hair"
+    },
+    "cheering": {
+      "label": "Cheering",
+      "emoji": "🎉",
+      "file_stem": "cheering",
+      "pose_prompt": "enthusiastic encouraging chibi pose, both fists raised in celebration, sparkling determined eyes, energetic bright grin, small comic star accents"
+    },
+    "focused": {
+      "label": "Focused",
+      "emoji": "🎧",
+      "file_stem": "focused",
+      "pose_prompt": "locked-in cozy study/work chibi pose, slight forward lean with determined narrowed eyes, holding a tiny notebook or stylus, calm concentration aura"
+    },
+    "pout": {
+      "label": "Pout",
+      "emoji": "😤",
+      "file_stem": "pout",
+      "pose_prompt": "adorable sulky pouting chibi pose, puffed cheeks, furrowed eyebrows, hands on hips or arms folded tightly, tiny manga grumpy squiggle overhead"
+    }
+  },
+  "comic_interactions": {
+    "poke_spark": {
+      "label": "Poke Spark",
+      "emoji": "⚡",
+      "sfx_cue": "spark_pop",
+      "hold_ms": [350, 450, 700],
+      "settle_state": "idle",
+      "frames": [
+        {
+          "index": 0,
+          "beat_name": "anticipation_poke",
+          "prompt": "Beat 1 of 3 (Anticipation): surprised jolted chibi reaction right as a playful invisible poke lands on cheek, wide startled eyes, shoulders hunched slightly, tiny comic exclamation spark beside cheek"
+        },
+        {
+          "index": 1,
+          "beat_name": "peak_spark_pop",
+          "prompt": "Beat 2 of 3 (Peak Comic Impact): snappy energetic chibi recoil pop, fiery-orange or emerald comic starburst sparks popping near hands, dramatic manga speed-tick accents, indignant cute shout expression"
+        },
+        {
+          "index": 2,
+          "beat_name": "comedic_settle",
+          "prompt": "Beat 3 of 3 (Comedic Settle): puffed-cheek huffing chibi recovery pose, arms crossed with a single tiny lingering spark fading near hair, amused reluctant side-glance"
+        }
+      ]
+    },
+    "blush_react": {
+      "label": "Blush React",
+      "emoji": "😳",
+      "sfx_cue": "shy_chime",
+      "hold_ms": [350, 500, 700],
+      "settle_state": "idle",
+      "frames": [
+        {
+          "index": 0,
+          "beat_name": "caught_off_guard",
+          "prompt": "Beat 1 of 3 (Caught Off Guard): sudden flustered blink, eyes wide and sparkling, faint pink blush blooming on cheeks, hands lifting shyly toward collar"
+        },
+        {
+          "index": 1,
+          "beat_name": "peak_full_blush",
+          "prompt": "Beat 2 of 3 (Peak Blush): maximum comic fluster, deep rosy-pink anime blush bars across cheeks, tiny cartoon steam puffs rising above head, hands hiding lower face or pulling hoodie collar up"
+        },
+        {
+          "index": 2,
+          "beat_name": "shy_peek",
+          "prompt": "Beat 3 of 3 (Shy Settle): bashful side-peek with soft warm smile, lingering pastel blush and a tiny floating heart icon near shoulder"
+        }
+      ]
+    },
+    "cozy_sync": {
+      "label": "Cozy Sync",
+      "emoji": "☕",
+      "sfx_cue": "warm_bell",
+      "hold_ms": [400, 450, 750],
+      "settle_state": "idle",
+      "frames": [
+        {
+          "index": 0,
+          "beat_name": "warm_lift",
+          "prompt": "Beat 1 of 3 (Warm Greeting): cozy chibi cradling a tiny steaming ceramic mug with both hands, soft eyes glancing up warmly, gentle curl of pastel steam"
+        },
+        {
+          "index": 1,
+          "beat_name": "happy_sip_glow",
+          "prompt": "Beat 2 of 3 (Cozy Peak): blissful closed-eye smile sipping warm drink, shoulders relaxed and snug inside knit sweater/hoodie, soft warm sparkles floating gently around mug"
+        },
+        {
+          "index": 2,
+          "beat_name": "content_sigh",
+          "prompt": "Beat 3 of 3 (Content Settle): peaceful glowing chibi holding mug close to chest, happy rosy cheeks and tiny pastel heart-shaped steam puff drifting upward"
+        }
+      ]
+    },
+    "cheer_ping": {
+      "label": "Cheer Ping",
+      "emoji": "🎉",
+      "sfx_cue": "cheer_chime",
+      "hold_ms": [350, 450, 700],
+      "settle_state": "idle",
+      "frames": [
+        {
+          "index": 0,
+          "beat_name": "windup_hop",
+          "prompt": "Beat 1 of 3 (Wind-Up): eager crouched-knees chibi readiness pose (feet still anchored to baseline), determined sparkling eyes, hands clenched excitedly at chest"
+        },
+        {
+          "index": 1,
+          "beat_name": "peak_cheer_burst",
+          "prompt": "Beat 2 of 3 (Peak Cheer): exuberant cheering chibi pose, both arms thrown up triumphantly, joyful open smile, crisp comic confetti stars and bright energy ticks around head"
+        },
+        {
+          "index": 2,
+          "beat_name": "proud_thumbs_up",
+          "prompt": "Beat 3 of 3 (Proud Settle): confident winking chibi giving an encouraging thumbs-up or peace sign, bright supportive grin, single twinkling comic star"
+        }
+      ]
+    }
+  },
+  "legacy_state_map": {
+    "angry": "pout",
+    "sad": "pout",
+    "jealous": "tsundere_blush",
+    "eating": "happy",
+    "gaming": "focused",
+    "trolling": "cheering"
+  }
+}

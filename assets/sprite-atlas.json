@@ -1,0 +1,485 @@
+{
+  "schema_version": "2.0.0",
+  "generated_at": "2026-12-26T14:36:11.067723+00:00",
+  "manifest_sha256": "d061a1a9ae318e5169b8c0fbe286560f7274825724a4d7dab63fa789e2236ce3",
+  "canvas_size": [
+    130,
+    130
+  ],
+  "baseline_anchor_y": 124,
+  "designated_placeholder": {
+    "path": "assets/placeholders/designated_placeholder.png",
+    "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+    "width": 130,
+    "height": 130,
+    "baseline_y": 124
+  },
+  "roles": {
+    "controller": {
+      "display_name": "Controller",
+      "legacy_alias": "bakugo",
+      "states": {
+        "idle": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/idle.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "happy": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/happy.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "tsundere_blush": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/tsundere_blush.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "sleepy": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/sleepy.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "cheering": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/cheering.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "focused": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/focused.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "pout": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/states/pout.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        }
+      },
+      "interactions": {
+        "poke_spark": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/interactions/poke_spark.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            350,
+            450,
+            700
+          ],
+          "sfx_cue": "spark_pop",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "blush_react": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/interactions/blush_react.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            350,
+            500,
+            700
+          ],
+          "sfx_cue": "shy_chime",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "cozy_sync": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/interactions/cozy_sync.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            400,
+            450,
+            750
+          ],
+          "sfx_cue": "warm_bell",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "cheer_ping": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/controller/interactions/cheer_ping.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            350,
+            450,
+            700
+          ],
+          "sfx_cue": "cheer_chime",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        }
+      }
+    },
+    "partner": {
+      "display_name": "Partner",
+      "legacy_alias": "deku",
+      "states": {
+        "idle": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/idle.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "happy": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/happy.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "tsundere_blush": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/tsundere_blush.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "sleepy": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/sleepy.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "cheering": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/cheering.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "focused": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/focused.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "pout": {
+          "type": "static",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/states/pout.png",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            0
+          ],
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        }
+      },
+      "interactions": {
+        "poke_spark": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/interactions/poke_spark.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            350,
+            450,
+            700
+          ],
+          "sfx_cue": "spark_pop",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "blush_react": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/interactions/blush_react.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            350,
+            500,
+            700
+          ],
+          "sfx_cue": "shy_chime",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "cozy_sync": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/interactions/cozy_sync.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            400,
+            450,
+            750
+          ],
+          "sfx_cue": "warm_bell",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        },
+        "cheer_ping": {
+          "type": "comic_gif",
+          "path": "assets/placeholders/designated_placeholder.png",
+          "expected_path": "assets/partner/interactions/cheer_ping.gif",
+          "frames": [
+            "assets/placeholders/designated_placeholder.png"
+          ],
+          "hold_ms": [
+            350,
+            450,
+            700
+          ],
+          "sfx_cue": "cheer_chime",
+          "settle_state": "idle",
+          "width": 130,
+          "height": 130,
+          "baseline_y": 124,
+          "sha256": "d2651683ef78ec78d61e859606303b187d19d4637684b4813133213bdec1474a",
+          "is_placeholder": true,
+          "validation_errors": [
+            "MISSING_FILE"
+          ]
+        }
+      }
+    }
+  }
+}
